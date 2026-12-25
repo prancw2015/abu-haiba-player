@@ -37,6 +37,7 @@ object AppUpdater {
 
     private const val GITHUB_OWNER = "prancw2015"
     private const val GITHUB_REPO = "abu-haiba-player"
+    private const val VERSION_JSON_URL = "https://raw.githubusercontent.com/$GITHUB_OWNER/$GITHUB_REPO/releases/version.json"
     private const val LATEST_RELEASE_API = "https://api.github.com/repos/$GITHUB_OWNER/$GITHUB_REPO/releases/latest"
 
     @Volatile
@@ -48,6 +49,11 @@ object AppUpdater {
 
     suspend fun checkForUpdate(currentVersion: String): Result<AppUpdateInfo?> = withContext(Dispatchers.IO) {
         runCatching {
+            val fromManifest = runCatching { fetchFromVersionJson(currentVersion) }.getOrNull()
+            if (fromManifest != null) {
+                return@runCatching fromManifest.takeIf { isNewerVersion(it.versionName, currentVersion) }
+            }
+
             val conn = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000
                 readTimeout = 15000
@@ -84,6 +90,35 @@ object AppUpdater {
             } finally {
                 conn.disconnect()
             }
+        }
+    }
+
+    private fun fetchFromVersionJson(currentVersion: String): AppUpdateInfo? {
+        val conn = (URL("$VERSION_JSON_URL?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12000
+            readTimeout = 12000
+            setRequestProperty("User-Agent", "ABU-HAIBA-PLAYER/$currentVersion")
+        }
+        return try {
+            if (conn.responseCode !in 200..299) return null
+            val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val json = JSONObject(body)
+            val remoteVersion = json.optString("versionName").removePrefix("v").removePrefix("V").trim()
+            if (remoteVersion.isBlank()) return null
+            val chosen = selectBestApkAsset(json.optJSONArray("assets")) ?: return null
+            val url = chosen.optString("url").ifBlank { chosen.optString("browser_download_url") }
+            if (url.isBlank()) return null
+            AppUpdateInfo(
+                versionName = remoteVersion,
+                releaseTitle = json.optString("releaseTitle").ifBlank { "الإصدار $remoteVersion" },
+                releaseNotes = json.optString("releaseNotes").ifBlank { "تحسينات عامة وإصلاحات للأخطاء." },
+                downloadUrl = url,
+                assetName = chosen.optString("name"),
+                assetSizeBytes = chosen.optLong("size", 0L),
+                htmlUrl = json.optString("htmlUrl")
+            )
+        } finally {
+            conn.disconnect()
         }
     }
 
