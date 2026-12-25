@@ -1,0 +1,15 @@
+{
+  "versionName": "1.1.0",
+  "versionCode": 2,
+  "releaseTitle": "ABU HAIBA PLAYER v1.1.0",
+  "releaseNotes": "- تحديث داخلي أونلاين من GitHub\n- مشغل فيديو وصوت شامل بـ Media3 ExoPlayer وإيماءات اللمس وPiP\n- دعم IPTV كامل (M3U/M3U8, Xtream Codes, XMLTV EPG)\n- Equalizer خماسي النطاقات، كلمات LRC، مؤقت نوم، راديو وبودكاست RSS\n- بث DLNA/UPnP، تصفح WebDAV/HTTP، وخزنة سرية بـ PIN وبصمة",
+  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.1.0",
+  "assets": [
+    {
+      "name": "ABU-HAIBA-PLAYER-v1.1.0-release.apk",
+      "abi": "universal",
+      "size": 16405502,
+      "url": "https://github.com/prancw2015/abu-haiba-player/raw/releases/ABU-HAIBA-PLAYER-v1.1.0-release.apk"
+    }
+  ]
+}
