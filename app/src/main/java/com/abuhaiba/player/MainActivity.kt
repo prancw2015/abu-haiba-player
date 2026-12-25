@@ -324,7 +324,10 @@ private fun AbuHaibaPlayerRoot(
                 PlayerTab.SETTINGS -> SettingsScreen(
                     settings = settings,
                     updateState = updateState,
-                    onCheckAppUpdate = { viewModel.checkForAppUpdate(manual = true) },
+                    onCheckAppUpdate = {
+                        dismissUpdateDialog = false
+                        viewModel.checkForAppUpdate(manual = true)
+                    },
                     onStartAppUpdate = viewModel::startAppUpdate,
                     onCancelAppUpdate = viewModel::cancelAppUpdate,
                     onThemeChanged = viewModel::setThemeMode,

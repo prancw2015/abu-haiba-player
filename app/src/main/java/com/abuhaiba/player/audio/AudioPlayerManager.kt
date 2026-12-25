@@ -56,6 +56,7 @@ class AudioPlayerManager(
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
+    @Suppress("DEPRECATION")
     private var virtualizer: Virtualizer? = null
 
     private val _state = MutableStateFlow(AudioUiState(equalizer = initialEq))
@@ -119,6 +120,7 @@ class AudioPlayerManager(
             // Session 0 attaches to the device media mix reliably across MediaController boundaries
             equalizer = Equalizer(0, 0).apply { enabled = _state.value.equalizer.enabled }
             bassBoost = BassBoost(0, 0).apply { enabled = _state.value.equalizer.enabled }
+            @Suppress("DEPRECATION")
             virtualizer = Virtualizer(0, 0).apply { enabled = _state.value.equalizer.enabled }
             applyEqualizer(_state.value.equalizer)
         }
