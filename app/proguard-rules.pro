@@ -1,0 +1,3 @@
+-keep class com.abuhaiba.player.data.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**
