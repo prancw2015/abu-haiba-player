@@ -127,6 +127,20 @@ object AppUpdater {
         }
     }
 
+    fun getCachedVerifiedApk(context: Context, info: AppUpdateInfo): File? {
+        val updatesDir = File(context.cacheDir, "updates")
+        val target = File(updatesDir, info.assetName.ifBlank { "update-${info.versionName}.apk" })
+        if (!target.exists() || target.length() < 100_000L) return null
+        if (info.sha256.isNotBlank()) {
+            val actual = runCatching { computeSha256(target) }.getOrNull() ?: return null
+            if (!actual.equals(info.sha256.trim(), ignoreCase = true)) {
+                target.delete()
+                return null
+            }
+        }
+        return target
+    }
+
     suspend fun downloadAndInstall(
         context: Context,
         info: AppUpdateInfo,
@@ -134,6 +148,12 @@ object AppUpdater {
     ): Result<File> = withContext(Dispatchers.IO) {
         cancelRequested = false
         runCatching {
+            val cached = getCachedVerifiedApk(context, info)
+            if (cached != null) {
+                withContext(Dispatchers.Main) { launchInstaller(context, cached) }
+                return@runCatching cached
+            }
+
             val updatesDir = File(context.cacheDir, "updates").apply {
                 if (exists()) listFiles()?.forEach { it.delete() }
                 mkdirs()
@@ -203,32 +223,38 @@ object AppUpdater {
         return md.digest().joinToString("") { "%02x".format(it) }
     }
 
-    fun launchInstaller(context: Context, apkFile: File) {
+    fun launchInstaller(context: Context, apkFile: File): Boolean {
+        if (!apkFile.exists()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
             Toast.makeText(
                 context,
                 "اسمح للتطبيق بتثبيت التحديثات ثم اضغط تثبيت مرة أخرى",
                 Toast.LENGTH_LONG
             ).show()
-            val settingsIntent = Intent(
-                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                Uri.parse("package:${context.packageName}")
-            ).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            return runCatching {
+                val settingsIntent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${context.packageName}")
+                ).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(settingsIntent)
+                false
+            }.getOrDefault(false)
+        }
+        return runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                apkFile
+            )
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            context.startActivity(settingsIntent)
-            return
-        }
-        val uri = FileProvider.getUriForFile(
-            context,
-            "${context.packageName}.fileprovider",
-            apkFile
-        )
-        val installIntent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        context.startActivity(installIntent)
+            context.startActivity(installIntent)
+            true
+        }.getOrDefault(false)
     }
 
     private fun selectBestApkAsset(assets: org.json.JSONArray?): JSONObject? {
