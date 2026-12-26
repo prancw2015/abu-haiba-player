@@ -2,15 +2,15 @@
   "versionName": "1.3.2",
   "versionCode": 6,
   "releaseTitle": "ABU HAIBA PLAYER v1.3.2",
-  "releaseNotes": "- chore(release): bump version to v1.3.2 (#5)",
+  "releaseNotes": "- ci: place keystore under signing/ and fail if unsigned APK produced (#6)",
   "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.3.2",
   "assets": [
     {
-      "name": "app-release-unsigned.apk",
-      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.3.2/app-release-unsigned.apk",
-      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.3.2/app-release-unsigned.apk",
-      "size": 16509994,
-      "sha256": "cc38c02a6c7146efc148287cd03560599a64bd4a38776d45840d45cc39883a13"
+      "name": "app-release.apk",
+      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.3.2/app-release.apk",
+      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.3.2/app-release.apk",
+      "size": 16522282,
+      "sha256": "29d4208ed0c83d607693457ce426975118c25971e780057b6e1a1b50ef178d14"
     }
   ]
 }
