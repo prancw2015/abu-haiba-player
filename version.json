@@ -1,16 +1,16 @@
 {
-  "versionName": "1.4.0",
-  "versionCode": 7,
-  "releaseTitle": "ABU HAIBA PLAYER v1.4.0",
-  "releaseNotes": "- feat: smooth 10s fade-out sleep timer with auto volume restore (v1.4.0) (#7)",
-  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.4.0",
+  "versionName": "1.5.0",
+  "versionCode": 8,
+  "releaseTitle": "ABU HAIBA PLAYER v1.5.0",
+  "releaseNotes": "- feat: Audio Boost 100%/150%/200% via LoudnessEnhancer in VideoPlayerScreen (v1.5.0) (#8)",
+  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.5.0",
   "assets": [
     {
       "name": "app-release.apk",
-      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.4.0/app-release.apk",
-      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.4.0/app-release.apk",
-      "size": 16522286,
-      "sha256": "403f138c24fbfb5f029b72ca41bbbadbca25d77d7f2c0509324eaaec9adc2dc3"
+      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.5.0/app-release.apk",
+      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.5.0/app-release.apk",
+      "size": 16538670,
+      "sha256": "6424c9dd3b2bc0830685ec2f53a974ac051ec6ddc5d2a23bcbae060e65d2b38b"
     }
   ]
 }
