@@ -6,6 +6,7 @@ import android.content.pm.ActivityInfo
 import android.media.AudioManager
 import android.net.Uri
 import android.util.TypedValue
+import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,8 +27,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -140,6 +143,7 @@ fun VideoPlayerScreen(
     var showSubDialog by remember { mutableStateOf(false) }
     var showCastDialog by remember { mutableStateOf(false) }
     var isLandscape by remember { mutableStateOf(false) }
+    var videoNaturalRatio by remember { mutableFloatStateOf(0f) }
 
     var brightness by remember {
         mutableFloatStateOf(
@@ -171,6 +175,16 @@ fun VideoPlayerScreen(
                 if (state == Player.STATE_READY) {
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
                     errorText = null
+                } else if (state == Player.STATE_ENDED) {
+                    isPlaying = false
+                    controlsVisible = true
+                    positionMs = durationMs
+                }
+            }
+
+            override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                if (videoSize.width > 0 && videoSize.height > 0) {
+                    videoNaturalRatio = (videoSize.width * videoSize.pixelWidthHeightRatio) / videoSize.height.toFloat()
                 }
             }
 
@@ -251,6 +265,10 @@ fun VideoPlayerScreen(
             modifier = Modifier.fillMaxSize(),
             factory = { ctx ->
                 PlayerView(ctx).apply {
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
                     useController = false
                     player = exoPlayer
                     subtitleView?.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, subtitleFontSizeSp)
@@ -268,13 +286,30 @@ fun VideoPlayerScreen(
             },
             update = { view ->
                 view.player = exoPlayer
-                view.resizeMode = when (aspectMode) {
-                    AspectMode.FIT -> AspectRatioFrameLayout.RESIZE_MODE_FIT
-                    AspectMode.FILL -> AspectRatioFrameLayout.RESIZE_MODE_FILL
-                    AspectMode.ZOOM -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
-                    AspectMode.RATIO_16_9 -> AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH
-                    AspectMode.RATIO_4_3 -> AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT
+                val frame = view.findViewById<AspectRatioFrameLayout>(androidx.media3.ui.R.id.exo_content_frame)
+                when (aspectMode) {
+                    AspectMode.FIT -> {
+                        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        if (videoNaturalRatio > 0f) frame?.setAspectRatio(videoNaturalRatio)
+                    }
+                    AspectMode.FILL -> {
+                        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FILL
+                        if (videoNaturalRatio > 0f) frame?.setAspectRatio(videoNaturalRatio)
+                    }
+                    AspectMode.ZOOM -> {
+                        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        if (videoNaturalRatio > 0f) frame?.setAspectRatio(videoNaturalRatio)
+                    }
+                    AspectMode.RATIO_16_9 -> {
+                        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        frame?.setAspectRatio(16f / 9f)
+                    }
+                    AspectMode.RATIO_4_3 -> {
+                        view.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                        frame?.setAspectRatio(4f / 3f)
+                    }
                 }
+                view.requestLayout()
             }
         )
 
@@ -426,7 +461,8 @@ fun VideoPlayerScreen(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 12.dp),
+                            .statusBarsPadding()
+                            .padding(horizontal = 10.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = {
@@ -487,7 +523,16 @@ fun VideoPlayerScreen(
                             modifier = Modifier
                                 .size(68.dp)
                                 .clip(CircleShape)
-                                .clickable { if (exoPlayer.isPlaying) exoPlayer.pause() else exoPlayer.play() },
+                                .clickable {
+                                    if (exoPlayer.isPlaying) {
+                                        exoPlayer.pause()
+                                    } else {
+                                        if (exoPlayer.playbackState == Player.STATE_ENDED) {
+                                            exoPlayer.seekTo(0L)
+                                        }
+                                        exoPlayer.play()
+                                    }
+                                },
                             color = CyanPrimary.copy(alpha = 0.9f),
                             shape = CircleShape
                         ) {
@@ -519,6 +564,7 @@ fun VideoPlayerScreen(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
+                            .navigationBarsPadding()
                             .padding(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         if (!request.isLive && durationMs > 0L) {
