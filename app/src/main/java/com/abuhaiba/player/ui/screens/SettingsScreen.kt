@@ -51,28 +51,85 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 
+import android.accounts.AccountManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.ui.platform.LocalContext
+import com.abuhaiba.player.data.NavBarStyle
+import com.abuhaiba.player.data.PlayerScreenStyle
+import com.abuhaiba.player.data.VisualizerStyle
+import com.abuhaiba.player.data.WidgetColorTheme
+import com.abuhaiba.player.data.WidgetConfig
+import com.abuhaiba.player.data.WidgetShape
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     updateState: UpdateCheckState,
+    backupStatus: String?,
     onCheckAppUpdate: () -> Unit,
     onStartAppUpdate: (AppUpdateInfo) -> Unit,
     onCancelAppUpdate: () -> Unit,
     onThemeChanged: (ThemeMode) -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
+    onUpdateWidgetConfig: (WidgetConfig) -> Unit,
+    onGoogleAccountPicked: (String?) -> Unit,
+    onBuildCatalogText: () -> String,
+    onBackupAudioToTree: (Uri) -> Unit,
+    onRestoreAudioFromTree: (Uri) -> Unit,
     onClearWatchHistory: () -> Unit
 ) {
+    val context = LocalContext.current
     var ua by remember(settings.defaultUserAgent) { mutableStateOf(settings.defaultUserAgent) }
+
+    val accountPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { res ->
+        val email = res.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+        if (!email.isNullOrBlank()) onGoogleAccountPicked(email)
+    }
+
+    val backupTreeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+            }
+            onBackupAudioToTree(uri)
+        }
+    }
+
+    val restoreTreeLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) onRestoreAudioFromTree(uri)
+    }
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item { Text("الإعدادات", style = MaterialTheme.typography.headlineMedium) }
+        item { Text("الإعدادات والتخصيص", style = MaterialTheme.typography.headlineMedium) }
 
         item {
             SectionCard("تحديث التطبيق أونلاين") {
@@ -89,7 +146,7 @@ fun SettingsScreen(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
                     color = when (updateState) {
-                        is UpdateCheckState.Available, UpdateCheckState.UpToDate -> CyanPrimary
+                        is UpdateCheckState.Available, UpdateCheckState.UpToDate -> MaterialTheme.colorScheme.primary
                         is UpdateCheckState.Error -> MaterialTheme.colorScheme.error
                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
@@ -99,7 +156,7 @@ fun SettingsScreen(
                         LinearProgressIndicator(
                             progress = { (updateState.progress / 100f).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                            color = CyanPrimary
+                            color = MaterialTheme.colorScheme.primary
                         )
                         OutlinedButton(onClick = onCancelAppUpdate, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                             Text("إلغاء تنزيل التحديث")
@@ -138,10 +195,191 @@ fun SettingsScreen(
         }
 
         item {
-            SectionCard("المظهر") {
+            SectionCard("المظهر البريميم وتفاعل الألوان ✨") {
+                ToggleRow(
+                    "الوضع البريميم (تفاعل الألوان)",
+                    "يتفاعل التطبيق بالكامل مع ألوان غلاف الأغنية المشغلة",
+                    settings.dynamicColorEnabled
+                ) { c -> onUpdateSettings { it.copy(dynamicColorEnabled = c) } }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ToggleRow(
+                    "وضع الخصوصية (إخفاء صورة الأغنية)",
+                    "يخفي صور الألبومات في المشغل والقوائم والويدجت",
+                    settings.hideAlbumArt
+                ) { c -> onUpdateSettings { it.copy(hideAlbumArt = c) } }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("الوضع الأساسي:", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeMode.entries.forEach { mode ->
                         FilterChip(selected = settings.themeMode == mode, onClick = { onThemeChanged(mode) }, label = { Text(mode.labelAr) })
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("ستايل شاشة التشغيل (${settings.playerStyle.labelAr}):", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlayerScreenStyle.entries.forEach { st ->
+                        FilterChip(
+                            selected = settings.playerStyle == st,
+                            onClick = { onUpdateSettings { it.copy(playerStyle = st) } },
+                            label = { Text(st.labelAr) }
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text("ستايل شريط التنقل السفلي:", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NavBarStyle.entries.forEach { nav ->
+                        FilterChip(
+                            selected = settings.navBarStyle == nav,
+                            onClick = { onUpdateSettings { it.copy(navBarStyle = nav) } },
+                            label = { Text(nav.labelAr) }
+                        )
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                ToggleRow(
+                    "تأثير الفيجولايزر (Visualizer)",
+                    "يعرض موجات وتأثيرات حركية مع الصوت",
+                    settings.visualizerEnabled
+                ) { c -> onUpdateSettings { it.copy(visualizerEnabled = c) } }
+                if (settings.visualizerEnabled) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VisualizerStyle.entries.forEach { vs ->
+                            FilterChip(
+                                selected = settings.visualizerStyle == vs,
+                                onClick = { onUpdateSettings { it.copy(visualizerStyle = vs) } },
+                                label = { Text(vs.labelAr) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            val wc = settings.widgetConfig
+            SectionCard("تخصيص ويدجت الشاشة الرئيسية") {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(Icons.Rounded.Widgets, null, tint = MaterialTheme.colorScheme.primary)
+                    Text("تحكم في شكل ولون وشفافية الويدجت", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("الشكل:", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WidgetShape.entries.forEach { sh ->
+                        FilterChip(
+                            selected = wc.shape == sh,
+                            onClick = { onUpdateWidgetConfig(wc.copy(shape = sh)) },
+                            label = { Text(sh.labelAr) }
+                        )
+                    }
+                }
+                Text("اللون:", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WidgetColorTheme.entries.forEach { ct ->
+                        FilterChip(
+                            selected = wc.colorTheme == ct,
+                            onClick = { onUpdateWidgetConfig(wc.copy(colorTheme = ct)) },
+                            label = { Text(ct.labelAr) }
+                        )
+                    }
+                }
+                Text("الشفافية: ${wc.transparencyPercent}%", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = wc.transparencyPercent.toFloat(),
+                    onValueChange = { onUpdateWidgetConfig(wc.copy(transparencyPercent = it.toInt())) },
+                    valueRange = 20f..100f
+                )
+                ToggleRow(
+                    "إظهار صورة الأغنية في الويدجت",
+                    "يُخفى تلقائياً عند تفعيل وضع الخصوصية",
+                    wc.showAlbumArt
+                ) { onUpdateWidgetConfig(wc.copy(showAlbumArt = it)) }
+            }
+        }
+
+        item {
+            SectionCard("حساب جوجل والنسخ الاحتياطي (Drive & Notes)") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.AccountCircle, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column {
+                            Text(
+                                settings.googleAccountEmail ?: "غير متصل بحساب جوجل",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text("لحفظ قائمة أغانيك وملفاتك", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    OutlinedButton(onClick = {
+                        @Suppress("DEPRECATION")
+                        val intent = AccountManager.newChooseAccountIntent(
+                            null, null, arrayOf("com.google"), false, null, null, null, null
+                        )
+                        accountPickerLauncher.launch(intent)
+                    }) {
+                        Text(if (settings.googleAccountEmail == null) "تسجيل دخول" else "تغيير")
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = {
+                            val text = onBuildCatalogText()
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("AbuHaiba Audio List", text))
+                            Toast.makeText(context, "تم نسخ أسامي الأغاني للحافظة للمذكرة", Toast.LENGTH_SHORT).show()
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("نسخ للمذكرة")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val text = onBuildCatalogText()
+                            val share = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "قائمة أغانيك - ABU HAIBA PLAYER")
+                                putExtra(Intent.EXTRA_TEXT, text)
+                            }
+                            context.startActivity(Intent.createChooser(share, "حفظ قائمة الأسماء في..."))
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Share, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("مشاركة الأسماء")
+                    }
+                }
+                if (backupStatus != null) {
+                    Text(backupStatus, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { backupTreeLauncher.launch(null) },
+                        enabled = backupStatus == null,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Backup, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("نسخ لـ Drive")
+                    }
+                    OutlinedButton(
+                        onClick = { restoreTreeLauncher.launch(null) },
+                        enabled = backupStatus == null,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.Restore, null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("استعادة")
                     }
                 }
             }

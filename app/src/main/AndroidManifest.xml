@@ -74,6 +74,21 @@
             </intent-filter>
         </service>
 
+        <receiver
+            android:name=".widget.PlayerWidgetProvider"
+            android:exported="true"
+            android:label="ABU HAIBA PLAYER">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.abuhaiba.player.widget.PLAY_PAUSE" />
+                <action android:name="com.abuhaiba.player.widget.NEXT" />
+                <action android:name="com.abuhaiba.player.widget.PREV" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/player_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

@@ -200,6 +200,71 @@ data class EqualizerState(
     val virtualizerStrength: Int = 0 // 0..1000
 )
 
+// Audio Bookmarks (Starred moments) & Named A-B Loops
+data class TrackBookmark(
+    val id: String,
+    val trackId: String,
+    val positionMs: Long,
+    val label: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class TrackLoop(
+    val id: String,
+    val trackId: String,
+    val startMs: Long,
+    val endMs: Long,
+    val label: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+enum class PlayerScreenStyle(val labelAr: String, val descAr: String) {
+    GLASS("زجاجي حديث", "خلفية متدرجة ناعمة وتأثير زجاجي"),
+    VINYL("فينيل دوّار", "أسطوانة كلاسيكية دوّارة مع غلاف الألبوم"),
+    AURORA("أورورا موجي", "هالة لونية حية مع فيجولايزر بارز"),
+    CINEMATIC("سينمائي كامل", "غلاف كامل مع تدرج سينمائي أنيق"),
+    LYRICS_FOCUS("تركيز الكلمات", "عرض واضح للكلمات المتزامنة والموجة")
+}
+
+enum class NavBarStyle(val labelAr: String) {
+    FLOATING_PILL("عائم زجاجي"),
+    CLASSIC("كلاسيك متكامل"),
+    NEON("نيون مضيء"),
+    MINIMAL("أيقونات فقط")
+}
+
+enum class VisualizerStyle(val labelAr: String) {
+    WAVE("أمواج"),
+    BARS("أعمدة"),
+    CIRCULAR("دائري"),
+    PARTICLES("نقاط متراقصة")
+}
+
+enum class WidgetShape(val labelAr: String) {
+    ROUNDED("دائري الزوايا"),
+    PILL("كبسولة"),
+    RECTANGLE("مستطيل"),
+    GLASS("زجاجي شفاف")
+}
+
+enum class WidgetColorTheme(val labelAr: String, val bgColorHex: Long, val accentColorHex: Long) {
+    DYNAMIC("تلقائي مع الأغنية", 0xFF0F172A, 0xFF06B6D4),
+    CYAN("فيروزي ليلي", 0xFF082F49, 0xFF06B6D4),
+    VIOLET("بنفسجي ملكي", 0xFF2E1065, 0xFFA855F7),
+    AMOLED("أسود AMOLED", 0xFF000000, 0xFF22D3EE),
+    LIGHT("فاتح نقي", 0xFFF8FAFC, 0xFF0891B2),
+    ROSE("وردي دافئ", 0xFF4C0519, 0xFFF43F5E)
+}
+
+data class WidgetConfig(
+    val shape: WidgetShape = WidgetShape.ROUNDED,
+    val colorTheme: WidgetColorTheme = WidgetColorTheme.DYNAMIC,
+    val transparencyPercent: Int = 88,
+    val showAlbumArt: Boolean = true,
+    val customBgColor: Long? = null,
+    val customAccentColor: Long? = null
+)
+
 // Video player launch request
 data class PlaybackRequest(
     val key: String,
@@ -231,5 +296,13 @@ data class AppSettings(
     val vaultPinHash: String? = null,
     val vaultBiometricEnabled: Boolean = true,
     val hardwareDecodingPreferred: Boolean = true,
-    val equalizer: EqualizerState = EqualizerState()
+    val equalizer: EqualizerState = EqualizerState(),
+    val dynamicColorEnabled: Boolean = true,
+    val playerStyle: PlayerScreenStyle = PlayerScreenStyle.GLASS,
+    val navBarStyle: NavBarStyle = NavBarStyle.FLOATING_PILL,
+    val visualizerEnabled: Boolean = true,
+    val visualizerStyle: VisualizerStyle = VisualizerStyle.WAVE,
+    val hideAlbumArt: Boolean = false,
+    val googleAccountEmail: String? = null,
+    val widgetConfig: WidgetConfig = WidgetConfig()
 )

@@ -114,6 +114,7 @@ fun EmptyStateCard(
 @Composable
 fun MiniAudioPlayerBar(
     state: AudioUiState,
+    hideAlbumArt: Boolean = false,
     onOpenNowPlaying: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -126,6 +127,7 @@ fun MiniAudioPlayerBar(
         exit = slideOutVertically { it }
     ) {
         val track = state.currentTrack ?: return@AnimatedVisibility
+        val accent = MaterialTheme.colorScheme.primary
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
@@ -133,7 +135,7 @@ fun MiniAudioPlayerBar(
                 .clickable { onOpenNowPlaying() },
             shape = RoundedCornerShape(18.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, CyanPrimary.copy(alpha = 0.45f)),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
             tonalElevation = 8.dp
         ) {
             Column {
@@ -141,7 +143,7 @@ fun MiniAudioPlayerBar(
                 LinearProgressIndicator(
                     progress = { frac },
                     modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = CyanPrimary
+                    color = accent
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
@@ -155,7 +157,7 @@ fun MiniAudioPlayerBar(
                             .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (!track.albumArtUri.isNullOrBlank()) {
+                        if (!hideAlbumArt && !track.albumArtUri.isNullOrBlank()) {
                             AsyncImage(
                                 model = track.albumArtUri,
                                 contentDescription = track.title,
@@ -163,7 +165,7 @@ fun MiniAudioPlayerBar(
                                 modifier = Modifier.matchParentSize()
                             )
                         } else {
-                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = CyanPrimary)
+                            Icon(Icons.Rounded.MusicNote, contentDescription = null, tint = accent)
                         }
                     }
                     Column(modifier = Modifier.weight(1f).padding(horizontal = 6.dp)) {
@@ -182,7 +184,7 @@ fun MiniAudioPlayerBar(
                         Icon(
                             if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "تشغيل/إيقاف",
-                            tint = CyanPrimary
+                            tint = accent
                         )
                     }
                     IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {

@@ -23,6 +23,8 @@ class PlayerRepository(context: Context) {
     private val podcastsFile = File(appContext.filesDir, "podcast_feeds.json")
     private val serversFile = File(appContext.filesDir, "network_servers.json")
     private val recentStreamsFile = File(appContext.filesDir, "recent_streams.json")
+    private val bookmarksFile = File(appContext.filesDir, "track_bookmarks.json")
+    private val loopsFile = File(appContext.filesDir, "track_loops.json")
 
     private val _settings = MutableStateFlow(loadSettings())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
@@ -38,6 +40,18 @@ class PlayerRepository(context: Context) {
 
     private val _iptvFavorites = MutableStateFlow(loadStringSet(KEY_IPTV_FAVS))
     val iptvFavorites: StateFlow<Set<String>> = _iptvFavorites.asStateFlow()
+
+    private val _hiddenAudioIds = MutableStateFlow(loadStringSet(KEY_HIDDEN_AUDIO_IDS))
+    val hiddenAudioIds: StateFlow<Set<String>> = _hiddenAudioIds.asStateFlow()
+
+    private val _hiddenAudioFolders = MutableStateFlow(loadStringSet(KEY_HIDDEN_AUDIO_FOLDERS))
+    val hiddenAudioFolders: StateFlow<Set<String>> = _hiddenAudioFolders.asStateFlow()
+
+    private val _trackBookmarks = MutableStateFlow(loadList<TrackBookmark>(bookmarksFile))
+    val trackBookmarks: StateFlow<List<TrackBookmark>> = _trackBookmarks.asStateFlow()
+
+    private val _trackLoops = MutableStateFlow(loadList<TrackLoop>(loopsFile))
+    val trackLoops: StateFlow<List<TrackLoop>> = _trackLoops.asStateFlow()
 
     private val _iptvSources = MutableStateFlow(loadList<IptvPlaylistSource>(iptvSourcesFile))
     val iptvSources: StateFlow<List<IptvPlaylistSource>> = _iptvSources.asStateFlow()
@@ -160,13 +174,68 @@ class PlayerRepository(context: Context) {
         saveJson(recentStreamsFile, updated)
     }
 
+    // ---- Bookmarks (Starred moments) ----
+    fun upsertBookmark(bookmark: TrackBookmark) {
+        val updated = (listOf(bookmark) + _trackBookmarks.value.filterNot { it.id == bookmark.id })
+            .sortedBy { it.positionMs }
+        _trackBookmarks.value = updated
+        saveJson(bookmarksFile, updated)
+    }
+
+    fun deleteBookmark(id: String) {
+        val updated = _trackBookmarks.value.filterNot { it.id == id }
+        _trackBookmarks.value = updated
+        saveJson(bookmarksFile, updated)
+    }
+
+    // ---- Named A-B Loops ----
+    fun upsertLoop(loop: TrackLoop) {
+        val updated = listOf(loop) + _trackLoops.value.filterNot { it.id == loop.id }
+        _trackLoops.value = updated
+        saveJson(loopsFile, updated)
+    }
+
+    fun deleteLoop(id: String) {
+        val updated = _trackLoops.value.filterNot { it.id == id }
+        _trackLoops.value = updated
+        saveJson(loopsFile, updated)
+    }
+
+    // ---- Hidden Audio Tracks & Folders ----
+    fun toggleHiddenAudio(id: String) {
+        val updated = toggleInSet(_hiddenAudioIds.value, id)
+        _hiddenAudioIds.value = updated
+        prefs.edit().putStringSet(KEY_HIDDEN_AUDIO_IDS, updated).apply()
+    }
+
+    fun toggleHiddenAudioFolder(folderName: String) {
+        val updated = toggleInSet(_hiddenAudioFolders.value, folderName)
+        _hiddenAudioFolders.value = updated
+        prefs.edit().putStringSet(KEY_HIDDEN_AUDIO_FOLDERS, updated).apply()
+    }
+
     private fun toggleInSet(set: Set<String>, item: String): Set<String> =
         if (item in set) set - item else set + item
 
+    @Suppress("SENSELESS_COMPARISON")
     private fun loadSettings(): AppSettings {
         val json = prefs.getString(KEY_SETTINGS, null) ?: return AppSettings()
-        return runCatching { gson.fromJson(json, AppSettings::class.java) ?: AppSettings() }
-            .getOrDefault(AppSettings())
+        return runCatching {
+            val raw = gson.fromJson(json, AppSettings::class.java) ?: return AppSettings()
+            raw.copy(
+                themeMode = raw.themeMode ?: ThemeMode.DARK,
+                equalizer = raw.equalizer ?: EqualizerState(),
+                playerStyle = raw.playerStyle ?: PlayerScreenStyle.GLASS,
+                navBarStyle = raw.navBarStyle ?: NavBarStyle.FLOATING_PILL,
+                visualizerStyle = raw.visualizerStyle ?: VisualizerStyle.WAVE,
+                widgetConfig = (raw.widgetConfig ?: WidgetConfig()).let { wc ->
+                    wc.copy(
+                        shape = wc.shape ?: WidgetShape.ROUNDED,
+                        colorTheme = wc.colorTheme ?: WidgetColorTheme.DYNAMIC
+                    )
+                }
+            )
+        }.getOrDefault(AppSettings())
     }
 
     private fun loadResumeEntries(): List<ResumeEntry> = loadList(resumeFile)
@@ -198,5 +267,7 @@ class PlayerRepository(context: Context) {
         private const val KEY_VIDEO_FAVS = "video_favs"
         private const val KEY_AUDIO_FAVS = "audio_favs"
         private const val KEY_IPTV_FAVS = "iptv_favs"
+        private const val KEY_HIDDEN_AUDIO_IDS = "hidden_audio_ids"
+        private const val KEY_HIDDEN_AUDIO_FOLDERS = "hidden_audio_folders"
     }
 }

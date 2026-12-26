@@ -5,10 +5,12 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.abuhaiba.player.AbuHaibaPlayerApp
+import com.abuhaiba.player.audio.AudioClipProcessor
 import com.abuhaiba.player.audio.AudioUiState
 import com.abuhaiba.player.data.AppSettings
 import com.abuhaiba.player.data.AudioPlaylist
 import com.abuhaiba.player.data.AudioTrackItem
+import com.abuhaiba.player.data.BackupManager
 import com.abuhaiba.player.data.DeviceMediaScanner
 import com.abuhaiba.player.data.DlnaDevice
 import com.abuhaiba.player.data.EpgProgramme
@@ -16,18 +18,24 @@ import com.abuhaiba.player.data.EqualizerState
 import com.abuhaiba.player.data.IptvChannel
 import com.abuhaiba.player.data.IptvPlaylistSource
 import com.abuhaiba.player.data.IptvSourceType
+import com.abuhaiba.player.data.NavBarStyle
 import com.abuhaiba.player.data.NetworkFileEntry
 import com.abuhaiba.player.data.NetworkProtocol
 import com.abuhaiba.player.data.NetworkServer
 import com.abuhaiba.player.data.PlaybackQueueItem
 import com.abuhaiba.player.data.PlaybackRequest
+import com.abuhaiba.player.data.PlayerScreenStyle
 import com.abuhaiba.player.data.PodcastEpisode
 import com.abuhaiba.player.data.PodcastFeed
 import com.abuhaiba.player.data.RadioStation
 import com.abuhaiba.player.data.ResumeEntry
 import com.abuhaiba.player.data.ThemeMode
+import com.abuhaiba.player.data.TrackBookmark
+import com.abuhaiba.player.data.TrackLoop
 import com.abuhaiba.player.data.VaultItem
 import com.abuhaiba.player.data.VideoItem
+import com.abuhaiba.player.data.VisualizerStyle
+import com.abuhaiba.player.data.WidgetConfig
 import com.abuhaiba.player.dlna.DlnaManager
 import com.abuhaiba.player.iptv.EpgParser
 import com.abuhaiba.player.iptv.M3uParser
@@ -39,6 +47,7 @@ import com.abuhaiba.player.updater.AppUpdateInfo
 import com.abuhaiba.player.updater.AppUpdater
 import com.abuhaiba.player.updater.UpdateCheckState
 import com.abuhaiba.player.vault.VaultManager
+import com.abuhaiba.player.widget.PlayerWidgetProvider
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -67,7 +76,17 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val podcastFeeds: StateFlow<List<PodcastFeed>> = repository.podcastFeeds
     val networkServers: StateFlow<List<NetworkServer>> = repository.networkServers
     val recentStreams: StateFlow<List<String>> = repository.recentStreams
+    val trackBookmarks: StateFlow<List<TrackBookmark>> = repository.trackBookmarks
+    val trackLoops: StateFlow<List<TrackLoop>> = repository.trackLoops
+    val hiddenAudioIds: StateFlow<Set<String>> = repository.hiddenAudioIds
+    val hiddenAudioFolders: StateFlow<Set<String>> = repository.hiddenAudioFolders
     val audioState: StateFlow<AudioUiState> = audioPlayer.state
+
+    private val _exportProgress = MutableStateFlow<Float?>(null)
+    val exportProgress: StateFlow<Float?> = _exportProgress.asStateFlow()
+
+    private val _backupStatus = MutableStateFlow<String?>(null)
+    val backupStatus: StateFlow<String?> = _backupStatus.asStateFlow()
 
     private val _videos = MutableStateFlow<List<VideoItem>>(emptyList())
     val videos: StateFlow<List<VideoItem>> = _videos.asStateFlow()
@@ -520,6 +539,140 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
             refreshVault()
             toast("تم حذف الملف")
         }
+    }
+
+    // ---- AUDIO STUDIO, BOOKMARKS, LOOPS, HIDDEN & BACKUP ----
+    fun saveBookmark(bookmark: TrackBookmark) {
+        repository.upsertBookmark(bookmark)
+        toast("تم حفظ اللحظة المميزة ⭐")
+    }
+
+    fun deleteBookmark(id: String) = repository.deleteBookmark(id)
+
+    fun saveLoop(loop: TrackLoop) {
+        repository.upsertLoop(loop)
+        toast("تم حفظ مقطع التكرار 🔁")
+    }
+
+    fun deleteLoop(id: String) {
+        if (audioState.value.activeLoop?.id == id) {
+            audioPlayer.setActiveLoop(null)
+        }
+        repository.deleteLoop(id)
+    }
+
+    fun toggleHiddenAudio(id: String) {
+        repository.toggleHiddenAudio(id)
+        val isNowHidden = id in repository.hiddenAudioIds.value
+        toast(if (isNowHidden) "تم إخفاء المقطع من القائمة" else "تم إظهار المقطع في القائمة")
+    }
+
+    fun toggleHiddenAudioFolder(folderName: String) {
+        repository.toggleHiddenAudioFolder(folderName)
+        val isNowHidden = folderName in repository.hiddenAudioFolders.value
+        toast(if (isNowHidden) "تم إخفاء مجلد $folderName" else "تم إظهار مجلد $folderName")
+    }
+
+    fun exportAudioClip(
+        track: AudioTrackItem,
+        startMs: Long,
+        endMs: Long,
+        speed: Float,
+        pitch: Float,
+        reverb: Boolean,
+        outputName: String
+    ) {
+        if (_exportProgress.value != null) return
+        viewModelScope.launch {
+            _exportProgress.value = 0.01f
+            AudioClipProcessor.exportClip(
+                context = app,
+                sourceUri = Uri.parse(track.uriString),
+                startMs = startMs,
+                endMs = endMs,
+                speed = speed,
+                pitch = pitch,
+                reverbEnabled = reverb,
+                outputBaseName = outputName
+            ) { p ->
+                _exportProgress.value = p
+            }.onSuccess { res ->
+                _exportProgress.value = null
+                refreshLocalMedia()
+                toast("تم حفظ المقطع المستقل: ${res.fileName}")
+            }.onFailure { err ->
+                _exportProgress.value = null
+                toast(err.localizedMessage ?: "تعذر معالجة المقطع")
+            }
+        }
+    }
+
+    fun buildAudioCatalogText(): String =
+        BackupManager.buildTrackCatalogText(
+            tracks = _audioTracks.value,
+            playlists = audioPlaylists.value,
+            accountEmail = settings.value.googleAccountEmail
+        )
+
+    fun backupAudioToDriveTree(treeUri: Uri) {
+        viewModelScope.launch {
+            val tracks = _audioTracks.value
+            if (tracks.isEmpty()) {
+                toast("لا توجد ملفات صوتية للنسخ الاحتياطي")
+                return@launch
+            }
+            _backupStatus.value = "جاري نسخ ${tracks.size} ملف..."
+            BackupManager.backupTracksToTreeUri(
+                context = app,
+                treeUri = treeUri,
+                tracks = tracks,
+                playlists = audioPlaylists.value,
+                accountEmail = settings.value.googleAccountEmail
+            ) { done, total ->
+                _backupStatus.value = "جاري النسخ: $done / $total"
+            }.onSuccess { count ->
+                _backupStatus.value = null
+                toast("تم نسخ $count ملف + قائمة الأسماء بنجاح")
+            }.onFailure { err ->
+                _backupStatus.value = null
+                toast(err.localizedMessage ?: "تعذر النسخ الاحتياطي")
+            }
+        }
+    }
+
+    fun restoreAudioFromDriveTree(treeUri: Uri) {
+        viewModelScope.launch {
+            _backupStatus.value = "جاري استعادة الملفات..."
+            BackupManager.restoreTracksFromTreeUri(app, treeUri) { done, total ->
+                _backupStatus.value = "جاري الاستعادة: $done / $total"
+            }.onSuccess { count ->
+                _backupStatus.value = null
+                refreshLocalMedia()
+                toast("تمت استعادة $count ملف صوتي")
+            }.onFailure { err ->
+                _backupStatus.value = null
+                toast(err.localizedMessage ?: "تعذر الاستعادة")
+            }
+        }
+    }
+
+    fun setPlayerStyle(style: PlayerScreenStyle) = repository.updateSettings { it.copy(playerStyle = style) }
+    fun setNavBarStyle(style: NavBarStyle) = repository.updateSettings { it.copy(navBarStyle = style) }
+    fun setVisualizerStyle(style: VisualizerStyle) = repository.updateSettings { it.copy(visualizerStyle = style) }
+    fun setVisualizerEnabled(enabled: Boolean) = repository.updateSettings { it.copy(visualizerEnabled = enabled) }
+    fun setDynamicColorEnabled(enabled: Boolean) = repository.updateSettings { it.copy(dynamicColorEnabled = enabled) }
+    fun toggleHideAlbumArt() {
+        repository.updateSettings { it.copy(hideAlbumArt = !it.hideAlbumArt) }
+        PlayerWidgetProvider.refreshAll(app)
+    }
+    fun setGoogleAccountEmail(email: String?) {
+        repository.updateSettings { it.copy(googleAccountEmail = email) }
+        if (!email.isNullOrBlank()) toast("تم ربط الحساب: $email")
+    }
+    fun updateWidgetConfig(config: WidgetConfig) {
+        repository.updateSettings { it.copy(widgetConfig = config) }
+        PlayerWidgetProvider.refreshAll(app)
+        toast("تم تحديث شكل ولون الويدجت")
     }
 
     // ---- SETTINGS ----

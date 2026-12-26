@@ -40,8 +40,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.produceState
 import com.abuhaiba.player.data.ThemeMode
+import com.abuhaiba.player.ui.components.CustomNavBar
 import com.abuhaiba.player.ui.components.MiniAudioPlayerBar
+import com.abuhaiba.player.ui.components.NavTabItem
 import com.abuhaiba.player.ui.screens.AudioScreen
 import com.abuhaiba.player.ui.screens.HubScreen
 import com.abuhaiba.player.ui.screens.IptvScreen
@@ -50,6 +53,8 @@ import com.abuhaiba.player.ui.screens.SettingsScreen
 import com.abuhaiba.player.ui.screens.VideoPlayerScreen
 import com.abuhaiba.player.ui.screens.VideosScreen
 import com.abuhaiba.player.ui.theme.AbuHaibaPlayerTheme
+import com.abuhaiba.player.ui.theme.DynamicColorExtractor
+import com.abuhaiba.player.ui.theme.ExtractedArtColors
 import com.abuhaiba.player.viewmodel.PlayerViewModel
 
 private enum class PlayerTab(val labelAr: String, val icon: ImageVector) {
@@ -78,7 +83,22 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
-            AbuHaibaPlayerTheme(themeMode = settings.themeMode) {
+            val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+            val artUri = audioState.currentTrack?.albumArtUri
+            val dynamicColors by produceState<ExtractedArtColors?>(
+                initialValue = null,
+                key1 = artUri,
+                key2 = settings.dynamicColorEnabled
+            ) {
+                value = if (settings.dynamicColorEnabled && !artUri.isNullOrBlank()) {
+                    DynamicColorExtractor.extractFromUri(this@MainActivity, artUri)
+                } else null
+            }
+
+            AbuHaibaPlayerTheme(
+                themeMode = settings.themeMode,
+                dynamicColors = dynamicColors
+            ) {
                 AbuHaibaPlayerRoot(
                     viewModel = viewModel,
                     onEnterPip = { enterVideoPip() }
@@ -150,6 +170,7 @@ private fun AbuHaibaPlayerRoot(
     val context = LocalContext.current
     var currentTab by rememberSaveable { mutableStateOf(PlayerTab.VIDEOS) }
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
+    var selectedArtistFilter by rememberSaveable { mutableStateOf<String?>(null) }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val videos by viewModel.videos.collectAsStateWithLifecycle()
@@ -157,6 +178,12 @@ private fun AbuHaibaPlayerRoot(
     val resumeEntries by viewModel.resumeEntries.collectAsStateWithLifecycle()
     val videoFavs by viewModel.videoFavorites.collectAsStateWithLifecycle()
     val audioFavs by viewModel.audioFavorites.collectAsStateWithLifecycle()
+    val hiddenAudioIds by viewModel.hiddenAudioIds.collectAsStateWithLifecycle()
+    val hiddenAudioFolders by viewModel.hiddenAudioFolders.collectAsStateWithLifecycle()
+    val trackBookmarks by viewModel.trackBookmarks.collectAsStateWithLifecycle()
+    val trackLoops by viewModel.trackLoops.collectAsStateWithLifecycle()
+    val exportProgress by viewModel.exportProgress.collectAsStateWithLifecycle()
+    val backupStatus by viewModel.backupStatus.collectAsStateWithLifecycle()
     val iptvFavs by viewModel.iptvFavorites.collectAsStateWithLifecycle()
     val iptvSources by viewModel.iptvSources.collectAsStateWithLifecycle()
     val iptvChannels by viewModel.iptvChannels.collectAsStateWithLifecycle()
@@ -210,30 +237,26 @@ private fun AbuHaibaPlayerRoot(
             Column {
                 MiniAudioPlayerBar(
                     state = audioState,
+                    hideAlbumArt = settings.hideAlbumArt,
                     onOpenNowPlaying = { showNowPlaying = true },
                     onTogglePlayPause = viewModel.audioPlayer::togglePlayPause,
                     onNext = viewModel.audioPlayer::playNext,
                     onPrevious = viewModel.audioPlayer::playPrevious,
                     onClose = viewModel.audioPlayer::stop
                 )
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    PlayerTab.entries.forEach { tab ->
-                        NavigationBarItem(
-                            selected = currentTab == tab,
-                            onClick = { currentTab = tab },
-                            icon = {
-                                if (tab == PlayerTab.SETTINGS && hasAppUpdate) {
-                                    androidx.compose.material3.BadgedBox(badge = { androidx.compose.material3.Badge() }) {
-                                        Icon(tab.icon, contentDescription = tab.labelAr)
-                                    }
-                                } else {
-                                    Icon(tab.icon, contentDescription = tab.labelAr)
-                                }
-                            },
-                            label = { Text(tab.labelAr) }
+                CustomNavBar(
+                    style = settings.navBarStyle,
+                    tabs = PlayerTab.entries.map { tab ->
+                        NavTabItem(
+                            key = tab.name,
+                            label = tab.labelAr,
+                            icon = tab.icon,
+                            showBadge = tab == PlayerTab.SETTINGS && hasAppUpdate
                         )
-                    }
-                }
+                    },
+                    selectedKey = currentTab.name,
+                    onSelect = { key -> currentTab = PlayerTab.valueOf(key) }
+                )
             }
         }
     ) { innerPadding ->
@@ -263,6 +286,11 @@ private fun AbuHaibaPlayerRoot(
                     tracks = audioTracks,
                     playlists = playlists,
                     favorites = audioFavs,
+                    hiddenIds = hiddenAudioIds,
+                    hiddenFolders = hiddenAudioFolders,
+                    hideAlbumArt = settings.hideAlbumArt,
+                    selectedArtistFilter = selectedArtistFilter,
+                    onClearArtistFilter = { selectedArtistFilter = null },
                     radioStations = radio,
                     podcastFeeds = podcastFeeds,
                     podcastEpisodes = podcastEpisodes,
@@ -270,6 +298,9 @@ private fun AbuHaibaPlayerRoot(
                     onPlayRadio = viewModel::playRadio,
                     onPlayPodcast = viewModel::playPodcastEpisode,
                     onToggleFavorite = viewModel::toggleAudioFavorite,
+                    onToggleHideTrack = viewModel::toggleHiddenAudio,
+                    onToggleHideFolder = viewModel::toggleHiddenAudioFolder,
+                    onToggleHideAlbumArt = viewModel::toggleHideAlbumArt,
                     onCreatePlaylist = viewModel::createAudioPlaylist,
                     onDeletePlaylist = viewModel::deleteAudioPlaylist,
                     onAddTrackToPlaylist = viewModel::addTrackToPlaylist,
@@ -324,6 +355,7 @@ private fun AbuHaibaPlayerRoot(
                 PlayerTab.SETTINGS -> SettingsScreen(
                     settings = settings,
                     updateState = updateState,
+                    backupStatus = backupStatus,
                     onCheckAppUpdate = {
                         dismissUpdateDialog = false
                         viewModel.checkForAppUpdate(manual = true)
@@ -332,6 +364,11 @@ private fun AbuHaibaPlayerRoot(
                     onCancelAppUpdate = viewModel::cancelAppUpdate,
                     onThemeChanged = viewModel::setThemeMode,
                     onUpdateSettings = viewModel::updateSettings,
+                    onUpdateWidgetConfig = viewModel::updateWidgetConfig,
+                    onGoogleAccountPicked = viewModel::setGoogleAccountEmail,
+                    onBuildCatalogText = viewModel::buildAudioCatalogText,
+                    onBackupAudioToTree = viewModel::backupAudioToDriveTree,
+                    onRestoreAudioFromTree = viewModel::restoreAudioFromDriveTree,
                     onClearWatchHistory = viewModel::clearWatchHistory
                 )
             }
@@ -360,6 +397,10 @@ private fun AbuHaibaPlayerRoot(
     if (showNowPlaying) {
         NowPlayingDialog(
             state = audioState,
+            settings = settings,
+            bookmarks = trackBookmarks,
+            loops = trackLoops,
+            exportProgress = exportProgress,
             onDismiss = { showNowPlaying = false },
             onTogglePlayPause = viewModel.audioPlayer::togglePlayPause,
             onSeek = viewModel.audioPlayer::seekTo,
@@ -367,11 +408,31 @@ private fun AbuHaibaPlayerRoot(
             onPrev = viewModel.audioPlayer::playPrevious,
             onToggleShuffle = viewModel.audioPlayer::toggleShuffle,
             onCycleRepeat = viewModel.audioPlayer::cycleRepeatMode,
-            onSpeedChange = viewModel.audioPlayer::setPlaybackSpeed,
+            onSetSpeedAndPitch = viewModel.audioPlayer::setSpeedAndPitch,
+            onSetReverb = { enabled -> viewModel.audioPlayer.setReverb(enabled) },
+            onToggleSlowedReverb = viewModel.audioPlayer::toggleSlowedReverbPreset,
             onApplyEq = viewModel::applyEqualizer,
             onSetSleepTimerMinutes = viewModel.audioPlayer::setSleepTimerMinutes,
             onSetSleepEndOfTrack = viewModel.audioPlayer::setSleepAtEndOfTrack,
-            onPickLrc = viewModel::loadLyricsFromUri
+            onPickLrc = viewModel::loadLyricsFromUri,
+            onSaveBookmark = viewModel::saveBookmark,
+            onDeleteBookmark = viewModel::deleteBookmark,
+            onMarkLoopStart = viewModel.audioPlayer::markLoopStart,
+            onSaveLoop = viewModel::saveLoop,
+            onActivateLoop = viewModel.audioPlayer::setActiveLoop,
+            onDeleteLoop = viewModel::deleteLoop,
+            onExportClip = { sMs, eMs, spd, pt, rev, name ->
+                audioState.currentTrack?.let { tr ->
+                    viewModel.exportAudioClip(tr, sMs, eMs, spd, pt, rev, name)
+                }
+            },
+            onChangePlayerStyle = viewModel::setPlayerStyle,
+            onChangeVisualizerStyle = viewModel::setVisualizerStyle,
+            onToggleHideAlbumArt = viewModel::toggleHideAlbumArt,
+            onSelectArtist = { artist ->
+                selectedArtistFilter = artist
+                currentTab = PlayerTab.AUDIO
+            }
         )
     }
 }

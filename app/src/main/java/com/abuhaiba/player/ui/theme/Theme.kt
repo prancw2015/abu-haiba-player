@@ -83,14 +83,37 @@ private val AppTypography = Typography(
 @Composable
 fun AbuHaibaPlayerTheme(
     themeMode: ThemeMode,
+    dynamicColors: ExtractedArtColors? = null,
     content: @Composable () -> Unit
 ) {
-    val scheme = when (themeMode) {
+    val baseScheme = when (themeMode) {
         ThemeMode.DARK -> DarkColors
         ThemeMode.AMOLED -> AmoledColors
         ThemeMode.LIGHT -> LightColors
         ThemeMode.SYSTEM -> if (isSystemInDarkTheme()) DarkColors else LightColors
     }
+    val targetPrimary = dynamicColors?.primary ?: baseScheme.primary
+    val targetSecondary = dynamicColors?.secondary ?: baseScheme.secondary
+    val animPrimary = androidx.compose.animation.animateColorAsState(targetPrimary, label = "dynPrimary").value
+    val animSecondary = androidx.compose.animation.animateColorAsState(targetSecondary, label = "dynSecondary").value
+
+    val scheme = if (dynamicColors != null && themeMode != ThemeMode.LIGHT) {
+        val bgTint = androidx.compose.animation.animateColorAsState(
+            if (themeMode == ThemeMode.AMOLED) Color.Black else dynamicColors.backgroundTint,
+            label = "dynBg"
+        ).value
+        baseScheme.copy(
+            primary = animPrimary,
+            secondary = animSecondary,
+            background = bgTint,
+            primaryContainer = animPrimary.copy(alpha = 0.25f)
+        )
+    } else if (dynamicColors != null) {
+        baseScheme.copy(primary = animPrimary, secondary = animSecondary)
+    } else {
+        baseScheme
+    }
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         MaterialTheme(
             colorScheme = scheme,

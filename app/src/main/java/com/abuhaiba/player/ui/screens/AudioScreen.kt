@@ -92,10 +92,18 @@ import com.abuhaiba.player.ui.components.EmptyStateCard
 import com.abuhaiba.player.ui.theme.CyanPrimary
 import com.abuhaiba.player.ui.theme.VioletAccent
 
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.OutlinedButton
+import com.abuhaiba.player.data.ArtistUtils
+
 private enum class AudioTab(val labelAr: String) {
     TRACKS("الصوتيات"),
+    ARTISTS("الفنانين"),
     PLAYLISTS("القوائم"),
     FAVS("المفضلة"),
+    HIDDEN("المخفية"),
     RADIO("راديو وبودكاست")
 }
 
@@ -104,6 +112,11 @@ fun AudioScreen(
     tracks: List<AudioTrackItem>,
     playlists: List<AudioPlaylist>,
     favorites: Set<String>,
+    hiddenIds: Set<String>,
+    hiddenFolders: Set<String>,
+    hideAlbumArt: Boolean,
+    selectedArtistFilter: String?,
+    onClearArtistFilter: () -> Unit,
     radioStations: List<RadioStation>,
     podcastFeeds: List<PodcastFeed>,
     podcastEpisodes: List<PodcastEpisode>,
@@ -111,6 +124,9 @@ fun AudioScreen(
     onPlayRadio: (RadioStation) -> Unit,
     onPlayPodcast: (PodcastEpisode) -> Unit,
     onToggleFavorite: (String) -> Unit,
+    onToggleHideTrack: (String) -> Unit,
+    onToggleHideFolder: (String) -> Unit,
+    onToggleHideAlbumArt: () -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onAddTrackToPlaylist: (String, String) -> Unit,
@@ -120,6 +136,8 @@ fun AudioScreen(
     onOpenPodcastFeed: (PodcastFeed) -> Unit
 ) {
     var tab by remember { mutableStateOf(AudioTab.TRACKS) }
+    var activeArtist by remember(selectedArtistFilter) { mutableStateOf(selectedArtistFilter) }
+    var artistChooser by remember { mutableStateOf<List<String>?>(null) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
     var trackForPlaylist by remember { mutableStateOf<AudioTrackItem?>(null) }
@@ -128,6 +146,13 @@ fun AudioScreen(
     var radioUrl by remember { mutableStateOf("") }
     var showAddPodcast by remember { mutableStateOf(false) }
     var podcastUrl by remember { mutableStateOf("") }
+
+    val visibleTracks = remember(tracks, hiddenIds, hiddenFolders) {
+        tracks.filter { it.id !in hiddenIds && it.folderName !in hiddenFolders }
+    }
+    val hiddenTracks = remember(tracks, hiddenIds, hiddenFolders) {
+        tracks.filter { it.id in hiddenIds || it.folderName in hiddenFolders }
+    }
 
     Column(
         modifier = Modifier
@@ -143,16 +168,27 @@ fun AudioScreen(
         ) {
             Column {
                 Text("الصوتيات والموسيقى", style = MaterialTheme.typography.headlineMedium)
-                Text("${tracks.size} مقطع • Equalizer • كلمات LRC • راديو", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "${visibleTracks.size} مقطع • ${hiddenTracks.size} مخفي • Equalizer & LRC",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            if (tab == AudioTab.PLAYLISTS) {
-                IconButton(onClick = { showCreatePlaylist = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "قائمة جديدة", tint = CyanPrimary)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onToggleHideAlbumArt) {
+                    Icon(
+                        if (hideAlbumArt) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = "إخفاء صورة الأغنية",
+                        tint = if (hideAlbumArt) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-            } else if (tab == AudioTab.RADIO) {
-                Row {
+                if (tab == AudioTab.PLAYLISTS) {
+                    IconButton(onClick = { showCreatePlaylist = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = "قائمة جديدة", tint = MaterialTheme.colorScheme.primary)
+                    }
+                } else if (tab == AudioTab.RADIO) {
                     IconButton(onClick = { showAddRadio = true }) {
-                        Icon(Icons.Rounded.Radio, contentDescription = "إضافة راديو", tint = CyanPrimary)
+                        Icon(Icons.Rounded.Radio, contentDescription = "إضافة راديو", tint = MaterialTheme.colorScheme.primary)
                     }
                     IconButton(onClick = { showAddPodcast = true }) {
                         Icon(Icons.Rounded.Podcasts, contentDescription = "إضافة بودكاست", tint = VioletAccent)
@@ -170,53 +206,133 @@ fun AudioScreen(
             }
         }
 
+        if (activeArtist != null) {
+            FilterChip(
+                selected = true,
+                onClick = { activeArtist = null; onClearArtistFilter() },
+                leadingIcon = { Icon(Icons.Rounded.Person, null, modifier = Modifier.size(16.dp)) },
+                label = { Text("الفنان: $activeArtist (اضغط لإلغاء الفلتر)") }
+            )
+        }
+
         when (tab) {
             AudioTab.TRACKS, AudioTab.FAVS -> {
-                val list = if (tab == AudioTab.FAVS) tracks.filter { it.id in favorites } else tracks
+                val baseList = if (tab == AudioTab.FAVS) visibleTracks.filter { it.id in favorites } else visibleTracks
+                val list = if (activeArtist != null) {
+                    baseList.filter { tr -> ArtistUtils.splitArtists(tr.artist).any { it.equals(activeArtist, ignoreCase = true) } }
+                } else baseList
+
                 if (list.isEmpty()) {
                     EmptyStateCard(
                         icon = Icons.Rounded.MusicNote,
                         title = "لا توجد مقاطع صوتية",
-                        subtitle = "تأكد من منح إذن الوصول للصوتيات أو أضف محطات راديو من تبويب \"راديو وبودكاست\"."
+                        subtitle = "تأكد من منح إذن الوصول للصوتيات أو ألغِ فلتر الفنان الحالي."
                     )
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 80.dp)) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 110.dp)) {
                         items(list, key = { it.id }) { item ->
                             val isFav = item.id in favorites
+                            AudioTrackRow(
+                                item = item,
+                                isFav = isFav,
+                                isHidden = false,
+                                hideAlbumArt = hideAlbumArt,
+                                onPlay = { onPlayTrack(item, list) },
+                                onArtistClick = {
+                                    val parts = ArtistUtils.splitArtists(item.artist)
+                                    if (parts.size > 1) artistChooser = parts
+                                    else activeArtist = parts.first()
+                                },
+                                onAddToPlaylist = { trackForPlaylist = item },
+                                onToggleFavorite = { onToggleFavorite(item.id) },
+                                onToggleHidden = { onToggleHideTrack(item.id) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            AudioTab.ARTISTS -> {
+                val artistMap = remember(visibleTracks) {
+                    val map = linkedMapOf<String, MutableList<AudioTrackItem>>()
+                    visibleTracks.forEach { tr ->
+                        ArtistUtils.splitArtists(tr.artist).forEach { artistName ->
+                            map.getOrPut(artistName) { mutableListOf() }.add(tr)
+                        }
+                    }
+                    map.entries.sortedByDescending { it.value.size }
+                }
+                if (artistMap.isEmpty()) {
+                    EmptyStateCard(icon = Icons.Rounded.Person, title = "لا يوجد فنانون", subtitle = "ستظهر قائمة الفنانين المقسمين تلقائياً هنا.")
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 110.dp)) {
+                        items(artistMap, key = { it.key }) { (artistName, artistTracks) ->
                             Surface(
-                                modifier = Modifier.fillMaxWidth().clickable { onPlayTrack(item, list) },
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    activeArtist = artistName
+                                    tab = AudioTab.TRACKS
+                                },
                                 shape = RoundedCornerShape(16.dp),
                                 color = MaterialTheme.colorScheme.surface,
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                             ) {
-                                Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(
-                                        modifier = Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                                        modifier = Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        if (!item.albumArtUri.isNullOrBlank()) {
-                                            AsyncImage(model = item.albumArtUri, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                                        } else {
-                                            Icon(Icons.Rounded.MusicNote, null, tint = CyanPrimary)
-                                        }
+                                        Icon(Icons.Rounded.Person, null, tint = MaterialTheme.colorScheme.primary)
                                     }
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        Text("${item.artist} • ${FormatUtils.formatDuration(item.durationMs)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                        Text(artistName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${artistTracks.size} مقطع", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     }
-                                    IconButton(onClick = { trackForPlaylist = item }) {
-                                        Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "إضافة لقائمة")
-                                    }
-                                    IconButton(onClick = { onToggleFavorite(item.id) }) {
-                                        Icon(
-                                            if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                            contentDescription = "مفضلة",
-                                            tint = if (isFav) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
+                                    IconButton(onClick = { onPlayTrack(artistTracks.first(), artistTracks) }) {
+                                        Icon(Icons.Rounded.PlayArrow, null, tint = MaterialTheme.colorScheme.primary)
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            AudioTab.HIDDEN -> {
+                if (hiddenTracks.isEmpty() && hiddenFolders.isEmpty()) {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.VisibilityOff,
+                        title = "لا توجد ملفات مخفية",
+                        subtitle = "اضغط على أيقونة العين بجانب أي أغنية لإخفائها عن القائمة الرئيسية."
+                    )
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 110.dp)) {
+                        if (hiddenFolders.isNotEmpty()) {
+                            item { Text("مجلدات مخفية", style = MaterialTheme.typography.titleSmall) }
+                            items(hiddenFolders.toList(), key = { "hf_$it" }) { folder ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant
+                                ) {
+                                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(folder, fontWeight = FontWeight.Bold)
+                                        TextButton(onClick = { onToggleHideFolder(folder) }) { Text("إظهار") }
+                                    }
+                                }
+                            }
+                        }
+                        items(hiddenTracks, key = { it.id }) { item ->
+                            AudioTrackRow(
+                                item = item,
+                                isFav = item.id in favorites,
+                                isHidden = true,
+                                hideAlbumArt = hideAlbumArt,
+                                onPlay = { onPlayTrack(item, hiddenTracks) },
+                                onArtistClick = {},
+                                onAddToPlaylist = { trackForPlaylist = item },
+                                onToggleFavorite = { onToggleFavorite(item.id) },
+                                onToggleHidden = { onToggleHideTrack(item.id) }
+                            )
                         }
                     }
                 }
@@ -396,238 +512,97 @@ fun AudioScreen(
             dismissButton = { TextButton(onClick = { showAddPodcast = false }) { Text("إلغاء") } }
         )
     }
+
+    artistChooser?.let { artists ->
+        AlertDialog(
+            onDismissRequest = { artistChooser = null },
+            title = { Text("اختر الفنان") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    artists.forEach { artistName ->
+                        OutlinedButton(
+                            onClick = {
+                                activeArtist = artistName
+                                tab = AudioTab.TRACKS
+                                artistChooser = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Person, null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(artistName)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { artistChooser = null }) { Text("إلغاء") } }
+        )
+    }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun NowPlayingDialog(
-    state: AudioUiState,
-    onDismiss: () -> Unit,
-    onTogglePlayPause: () -> Unit,
-    onSeek: (Long) -> Unit,
-    onNext: () -> Unit,
-    onPrev: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onSpeedChange: (Float) -> Unit,
-    onApplyEq: (EqualizerState) -> Unit,
-    onSetSleepTimerMinutes: (Int) -> Unit,
-    onSetSleepEndOfTrack: () -> Unit,
-    onPickLrc: (Uri) -> Unit
+private fun AudioTrackRow(
+    item: AudioTrackItem,
+    isFav: Boolean,
+    isHidden: Boolean,
+    hideAlbumArt: Boolean,
+    onPlay: () -> Unit,
+    onArtistClick: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onToggleHidden: () -> Unit
 ) {
-    val track = state.currentTrack ?: return
-    var showEq by remember { mutableStateOf(false) }
-    var showSleep by remember { mutableStateOf(false) }
-    var showLyrics by remember { mutableStateOf(false) }
-
-    val lrcPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) onPickLrc(uri)
-    }
-
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color(0xFF0F172A), Color(0xFF020617))))
-                .padding(20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null, tint = Color.White) }
-                Text(if (track.isLiveStream) "بث مباشر" else "قيد التشغيل الآن", color = Color.White, fontWeight = FontWeight.Bold)
-                IconButton(onClick = { showEq = true }) { Icon(Icons.Rounded.Equalizer, contentDescription = "Equalizer", tint = CyanPrimary) }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (showLyrics) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    shape = RoundedCornerShape(22.dp),
-                    color = Color.White.copy(alpha = 0.06f)
-                ) {
-                    if (state.lyrics.isEmpty()) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(24.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
-                        ) {
-                            Text("لا توجد كلمات متزامنة (.lrc) لهذا المقطع", color = Color.White.copy(alpha = 0.8f), textAlign = TextAlign.Center)
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Button(onClick = { lrcPicker.launch(arrayOf("*/*")) }) { Text("اختيار ملف LRC") }
-                        }
-                    } else {
-                        val activeIdx = LrcParser.activeLineIndex(state.lyrics, state.positionMs)
-                        LazyColumn(
-                            modifier = Modifier.fillMaxSize().padding(16.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            items(state.lyrics.size) { i ->
-                                val isCurrent = i == activeIdx
-                                Text(
-                                    text = state.lyrics[i].text,
-                                    color = if (isCurrent) CyanPrimary else Color.White.copy(alpha = 0.55f),
-                                    fontWeight = if (isCurrent) FontWeight.ExtraBold else FontWeight.Normal,
-                                    style = if (isCurrent) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(250.dp)
-                        .clip(RoundedCornerShape(28.dp))
-                        .background(Brush.linearGradient(listOf(Color(0xFF164E63), Color(0xFF4C1D95)))),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (!track.albumArtUri.isNullOrBlank()) {
-                        AsyncImage(model = track.albumArtUri, contentDescription = track.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    } else {
-                        Icon(Icons.Rounded.MusicNote, null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(96.dp))
-                    }
-                }
-                Spacer(modifier = Modifier.weight(1f))
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(track.title, style = MaterialTheme.typography.headlineMedium, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(track.artist, style = MaterialTheme.typography.bodyLarge, color = Color.White.copy(alpha = 0.7f))
-
-            if (!track.isLiveStream && state.durationMs > 0L) {
-                Spacer(modifier = Modifier.height(14.dp))
-                Slider(
-                    value = state.positionMs.toFloat().coerceIn(0f, state.durationMs.toFloat()),
-                    onValueChange = { onSeek(it.toLong()) },
-                    valueRange = 0f..state.durationMs.toFloat()
-                )
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(FormatUtils.formatDuration(state.positionMs), color = Color.White.copy(alpha = 0.75f))
-                    Text(FormatUtils.formatDuration(state.durationMs), color = Color.White.copy(alpha = 0.75f))
-                }
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onToggleShuffle) {
-                    Icon(Icons.Rounded.Shuffle, null, tint = if (state.shuffleEnabled) CyanPrimary else Color.White.copy(alpha = 0.6f))
-                }
-                IconButton(onClick = onPrev) { Icon(Icons.Rounded.SkipPrevious, null, tint = Color.White, modifier = Modifier.size(34.dp)) }
-                Surface(
-                    modifier = Modifier.size(68.dp).clip(CircleShape).clickable { onTogglePlayPause() },
-                    color = CyanPrimary,
-                    shape = CircleShape
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color(0xFF042F2E), modifier = Modifier.size(38.dp))
-                    }
-                }
-                IconButton(onClick = onNext) { Icon(Icons.Rounded.SkipNext, null, tint = Color.White, modifier = Modifier.size(34.dp)) }
-                IconButton(onClick = onCycleRepeat) {
+    val accent = MaterialTheme.colorScheme.primary
+    Surface(
+        modifier = Modifier.fillMaxWidth().clickable { onPlay() },
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(50.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant),
+                contentAlignment = Alignment.Center
+            ) {
+                if (!hideAlbumArt && !item.albumArtUri.isNullOrBlank()) {
+                    AsyncImage(model = item.albumArtUri, contentDescription = item.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
                     Icon(
-                        if (state.repeatMode == RepeatModeOption.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                        if (hideAlbumArt) Icons.Rounded.VisibilityOff else Icons.Rounded.MusicNote,
                         null,
-                        tint = if (state.repeatMode != RepeatModeOption.OFF) CyanPrimary else Color.White.copy(alpha = 0.6f)
+                        tint = accent
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton(onClick = { showLyrics = !showLyrics }) {
-                    Icon(Icons.Rounded.Lyrics, null, tint = if (showLyrics) CyanPrimary else Color.White)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("كلمات", color = Color.White)
-                }
-                TextButton(onClick = { showSleep = true }) {
-                    Icon(Icons.Rounded.Timer, null, tint = if (state.sleepTimerRemainingSec > 0 || state.sleepAtEndOfTrack) CyanPrimary else Color.White)
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(if (state.sleepTimerRemainingSec > 0) "${state.sleepTimerRemainingSec / 60}د" else "مؤقت نوم", color = Color.White)
-                }
-                TextButton(onClick = {
-                    val speeds = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
-                    val next = speeds[(speeds.indexOf(state.playbackSpeed) + 1) % speeds.size]
-                    onSpeedChange(next)
-                }) {
-                    Text("${state.playbackSpeed}x", color = CyanPrimary, fontWeight = FontWeight.Bold)
-                }
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    "${item.artist} • ${FormatUtils.formatDuration(item.durationMs)}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.clickable { onArtistClick() }
+                )
+            }
+            IconButton(onClick = onToggleHidden) {
+                Icon(
+                    if (isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                    contentDescription = if (isHidden) "إظهار" else "إخفاء",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onAddToPlaylist) {
+                Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "إضافة لقائمة")
+            }
+            IconButton(onClick = onToggleFavorite) {
+                Icon(
+                    if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    contentDescription = "مفضلة",
+                    tint = if (isFav) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
-    }
-
-    if (showEq) {
-        var eq by remember { mutableStateOf(state.equalizer) }
-        AlertDialog(
-            onDismissRequest = { showEq = false },
-            title = {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("مُعادل الصوت (Equalizer)")
-                    Switch(checked = eq.enabled, onCheckedChange = { eq = eq.copy(enabled = it); onApplyEq(eq) })
-                }
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AudioPlayerManager.EQ_PRESETS.forEach { (name, levels) ->
-                            FilterChip(
-                                selected = eq.presetName == name,
-                                onClick = { eq = eq.copy(presetName = name, bandLevels = levels, enabled = true); onApplyEq(eq) },
-                                label = { Text(name) }
-                            )
-                        }
-                    }
-                    val freqLabels = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
-                    freqLabels.forEachIndexed { idx, label ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(label, modifier = Modifier.width(52.dp), style = MaterialTheme.typography.labelSmall)
-                            Slider(
-                                value = eq.bandLevels.getOrElse(idx) { 0 }.toFloat(),
-                                onValueChange = { v ->
-                                    val updated = eq.bandLevels.toMutableList()
-                                    while (updated.size < 5) updated.add(0)
-                                    updated[idx] = v.toInt()
-                                    eq = eq.copy(bandLevels = updated, presetName = "مخصص", enabled = true)
-                                    onApplyEq(eq)
-                                },
-                                valueRange = -1500f..1500f,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    Text("تعزيز الباس (Bass Boost): ${eq.bassBoostStrength / 10}%", style = MaterialTheme.typography.labelSmall)
-                    Slider(
-                        value = eq.bassBoostStrength.toFloat(),
-                        onValueChange = { eq = eq.copy(bassBoostStrength = it.toInt(), enabled = true); onApplyEq(eq) },
-                        valueRange = 0f..1000f
-                    )
-                    Text("تأثير ثلاثي الأبعاد (Virtualizer): ${eq.virtualizerStrength / 10}%", style = MaterialTheme.typography.labelSmall)
-                    Slider(
-                        value = eq.virtualizerStrength.toFloat(),
-                        onValueChange = { eq = eq.copy(virtualizerStrength = it.toInt(), enabled = true); onApplyEq(eq) },
-                        valueRange = 0f..1000f
-                    )
-                }
-            },
-            confirmButton = { TextButton(onClick = { showEq = false }) { Text("تم") } }
-        )
-    }
-
-    if (showSleep) {
-        AlertDialog(
-            onDismissRequest = { showSleep = false },
-            title = { Text("مؤقت النوم") },
-            text = {
-                Column {
-                    listOf(0 to "إيقاف المؤقت", 15 to "بعد 15 دقيقة", 30 to "بعد 30 دقيقة", 45 to "بعد 45 دقيقة", 60 to "بعد 60 دقيقة").forEach { (mins, label) ->
-                        TextButton(onClick = { onSetSleepTimerMinutes(mins); showSleep = false }, modifier = Modifier.fillMaxWidth()) { Text(label) }
-                    }
-                    TextButton(onClick = { onSetSleepEndOfTrack(); showSleep = false }, modifier = Modifier.fillMaxWidth()) { Text("عند نهاية المقطع الحالي") }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showSleep = false }) { Text("إغلاق") } }
-        )
     }
 }
