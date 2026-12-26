@@ -290,6 +290,7 @@ class AudioPlayerManager(
 
     fun setSleepTimerMinutes(minutes: Int) {
         sleepJob?.cancel()
+        runCatching { controller?.volume = 1f }
         if (minutes <= 0) {
             _state.update { it.copy(sleepTimerRemainingSec = 0L, sleepAtEndOfTrack = false) }
             return
@@ -297,12 +298,18 @@ class AudioPlayerManager(
         _state.update { it.copy(sleepTimerRemainingSec = minutes * 60L, sleepAtEndOfTrack = false) }
         sleepJob = scope.launch {
             var remaining = minutes * 60L
+            val fadeStartSec = 10L
             while (remaining > 0L) {
                 delay(1000L)
                 remaining--
+                if (remaining in 1L..fadeStartSec) {
+                    val vol = (remaining.toFloat() / fadeStartSec.toFloat()).coerceIn(0.05f, 1f)
+                    runCatching { controller?.volume = vol }
+                }
                 _state.update { it.copy(sleepTimerRemainingSec = remaining) }
             }
             controller?.pause()
+            runCatching { controller?.volume = 1f }
             _state.update { it.copy(isPlaying = false, sleepTimerRemainingSec = 0L) }
             PlayerWidgetProvider.refreshAll(appContext)
         }
@@ -310,6 +317,7 @@ class AudioPlayerManager(
 
     fun setSleepAtEndOfTrack() {
         sleepJob?.cancel()
+        runCatching { controller?.volume = 1f }
         _state.update { it.copy(sleepTimerRemainingSec = 0L, sleepAtEndOfTrack = true) }
     }
 
