@@ -3,9 +3,14 @@
   "versionCode": 4,
   "releaseTitle": "ABU HAIBA PLAYER v1.3.0",
   "releaseNotes": "تحديث ضخم: لحظات النجمة المسمّاة، مقاطع A-B، قص وتصدير Slowed+Reverb، تفاعل الألوان البريميم، 5 ستايلات مشغل، 4 ستايلات شريط تنقل، فيجولايزر، وضع الخصوصية، فنانين متعددين، إخفاء الملفات، نسخ احتياطي لجوجل درايف، وويدجت قابل للتخصيص.",
-  "downloadUrl": "https://raw.githubusercontent.com/prancw2015/abu-haiba-player/releases/ABU-HAIBA-PLAYER-v1.3.0-release.apk",
-  "assetName": "ABU-HAIBA-PLAYER-v1.3.0-release.apk",
-  "assetSizeBytes": 16522282,
-  "sha256": "cfa934bb7e1ff5f84808138931973a776d73f4a16d9236152004c580eb698e82",
-  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.3.0"
+  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.3.0",
+  "assets": [
+    {
+      "name": "ABU-HAIBA-PLAYER-v1.3.0-release.apk",
+      "url": "https://raw.githubusercontent.com/prancw2015/abu-haiba-player/releases/ABU-HAIBA-PLAYER-v1.3.0-release.apk",
+      "browser_download_url": "https://raw.githubusercontent.com/prancw2015/abu-haiba-player/releases/ABU-HAIBA-PLAYER-v1.3.0-release.apk",
+      "size": 16522282,
+      "sha256": "cfa934bb7e1ff5f84808138931973a776d73f4a16d9236152004c580eb698e82"
+    }
+  ]
 }
