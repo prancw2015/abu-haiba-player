@@ -414,6 +414,7 @@ private fun AbuHaibaPlayerRoot(
             onApplyEq = viewModel::applyEqualizer,
             onSetSleepTimerMinutes = viewModel.audioPlayer::setSleepTimerMinutes,
             onSetSleepEndOfTrack = viewModel.audioPlayer::setSleepAtEndOfTrack,
+            onCycleAudioBoost = viewModel.audioPlayer::cycleAudioBoost,
             onPickLrc = viewModel::loadLyricsFromUri,
             onSaveBookmark = viewModel::saveBookmark,
             onDeleteBookmark = viewModel::deleteBookmark,
