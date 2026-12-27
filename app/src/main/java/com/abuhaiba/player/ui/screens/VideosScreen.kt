@@ -31,6 +31,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
@@ -83,7 +84,9 @@ fun VideosScreen(
     onPlayVideo: (VideoItem, List<VideoItem>) -> Unit,
     onPlayResume: (ResumeEntry) -> Unit,
     onPlayDirectUrl: (String, String, String?, String?) -> Unit,
-    onToggleFavorite: (String) -> Unit
+    onToggleFavorite: (String) -> Unit,
+    hiddenFolders: Set<String> = emptySet(),
+    onOpenFolderManager: () -> Unit = {}
 ) {
     var search by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf("الكل") }
@@ -101,12 +104,16 @@ fun VideosScreen(
         }
     }
 
-    val folders = remember(videos) {
-        listOf("الكل") + videos.map { it.folderName }.distinct().sorted()
+    val visibleVideos = remember(videos, hiddenFolders) {
+        videos.filter { it.folderName !in hiddenFolders }
     }
 
-    val filtered = remember(videos, search, selectedFolder, onlyFavorites, sortOption, favorites) {
-        val base = videos.filter { v ->
+    val folders = remember(visibleVideos) {
+        listOf("الكل") + visibleVideos.map { it.folderName }.distinct().sorted()
+    }
+
+    val filtered = remember(visibleVideos, search, selectedFolder, onlyFavorites, sortOption, favorites) {
+        val base = visibleVideos.filter { v ->
             val matchFolder = selectedFolder == "الكل" || v.folderName == selectedFolder
             val matchFav = !onlyFavorites || v.id in favorites
             val matchSearch = search.isBlank() || v.title.contains(search, true) || v.folderName.contains(search, true)
@@ -139,10 +146,18 @@ fun VideosScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text("ABU HAIBA PLAYER", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold)
-                        Text("${videos.size} فيديو على الجهاز", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val hiddenNote = if (hiddenFolders.isNotEmpty()) " • ${hiddenFolders.size} مجلد مخفي" else ""
+                        Text("${visibleVideos.size} فيديو على الجهاز$hiddenNote", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
                 Row {
+                    IconButton(onClick = onOpenFolderManager) {
+                        Icon(
+                            Icons.Rounded.Folder,
+                            contentDescription = "إدارة المجلدات",
+                            tint = if (hiddenFolders.isNotEmpty()) CyanPrimary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     IconButton(onClick = onRefresh) {
                         Icon(Icons.Rounded.Refresh, contentDescription = "تحديث")
                     }

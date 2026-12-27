@@ -80,6 +80,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val trackLoops: StateFlow<List<TrackLoop>> = repository.trackLoops
     val hiddenAudioIds: StateFlow<Set<String>> = repository.hiddenAudioIds
     val hiddenAudioFolders: StateFlow<Set<String>> = repository.hiddenAudioFolders
+    val hiddenVideoFolders: StateFlow<Set<String>> = repository.hiddenVideoFolders
     val audioState: StateFlow<AudioUiState> = audioPlayer.state
 
     private val _exportProgress = MutableStateFlow<Float?>(null)
@@ -571,6 +572,33 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         repository.toggleHiddenAudioFolder(folderName)
         val isNowHidden = folderName in repository.hiddenAudioFolders.value
         toast(if (isNowHidden) "تم إخفاء مجلد $folderName" else "تم إظهار مجلد $folderName")
+    }
+
+    fun toggleHiddenVideoFolder(folderName: String) {
+        repository.toggleHiddenVideoFolder(folderName)
+        val isNowHidden = folderName in repository.hiddenVideoFolders.value
+        toast(if (isNowHidden) "تم إخفاء مجلد الفيديو $folderName" else "تم إظهار مجلد الفيديو $folderName")
+    }
+
+    fun hideCallRecordingFolders() {
+        val keywords = listOf("call", "record", "voice note", "voicenote", "مكالم", "تسجيل")
+        fun isNoiseFolder(name: String): Boolean {
+            val lower = name.lowercase()
+            return keywords.any { lower.contains(it) }
+        }
+        val audioMatches = audioTracks.value.map { it.folderName }.distinct().filter(::isNoiseFolder)
+        val videoMatches = videos.value.map { it.folderName }.distinct().filter(::isNoiseFolder)
+        val newAudio = repository.hiddenAudioFolders.value + audioMatches
+        val newVideo = repository.hiddenVideoFolders.value + videoMatches
+        val addedCount = (newAudio.size - repository.hiddenAudioFolders.value.size) +
+            (newVideo.size - repository.hiddenVideoFolders.value.size)
+        if (addedCount > 0) {
+            repository.setHiddenAudioFolders(newAudio)
+            repository.setHiddenVideoFolders(newVideo)
+            toast("تم إخفاء $addedCount مجلد تسجيلات/مكالمات تلقائياً")
+        } else {
+            toast("لا توجد مجلدات تسجيلات أو مكالمات ظاهرة لإخفائها")
+        }
     }
 
     fun exportAudioClip(
