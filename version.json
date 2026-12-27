@@ -1,16 +1,16 @@
 {
-  "versionName": "1.5.2",
-  "versionCode": 10,
-  "releaseTitle": "ABU HAIBA PLAYER v1.5.2",
-  "releaseNotes": "- feat: instant search bar in AudioScreen (v1.5.2) (#10)",
-  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.5.2",
+  "versionName": "1.6.0",
+  "versionCode": 11,
+  "releaseTitle": "ABU HAIBA PLAYER v1.6.0",
+  "releaseNotes": "- feat: add custom audio/video folder visibility manager (v1.6.0) (#11)",
+  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.6.0",
   "assets": [
     {
       "name": "app-release.apk",
-      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.5.2/app-release.apk",
-      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.5.2/app-release.apk",
-      "size": 16538666,
-      "sha256": "25a3c8ac0c90a4611551e4297b1696179ec8d08aac38562ce7a10c17174affea"
+      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.6.0/app-release.apk",
+      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.6.0/app-release.apk",
+      "size": 16555050,
+      "sha256": "07cb932f85afa227823e0e231ab2f176c8c7af3cb886d3cae5c67aacadbf6256"
     }
   ]
 }
