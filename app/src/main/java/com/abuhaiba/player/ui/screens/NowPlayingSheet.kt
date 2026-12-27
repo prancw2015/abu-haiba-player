@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCut
@@ -128,6 +129,7 @@ fun NowPlayingDialog(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onSetSpeedAndPitch: (Float, Float) -> Unit,
+    onCycleAudioBoost: () -> Unit = {},
     onSetReverb: (Boolean) -> Unit,
     onToggleSlowedReverb: () -> Unit,
     onApplyEq: (EqualizerState) -> Unit,
@@ -539,6 +541,20 @@ fun NowPlayingDialog(
                     Icon(Icons.Rounded.Timer, null, tint = if (state.sleepTimerRemainingSec > 0 || state.sleepAtEndOfTrack) primary else Color.White)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(if (state.sleepTimerRemainingSec > 0) "${state.sleepTimerRemainingSec / 60}د" else "نوم", color = Color.White, fontSize = 12.sp)
+                }
+                TextButton(onClick = onCycleAudioBoost) {
+                    val active = state.audioBoostPercent > 100
+                    Icon(
+                        Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = "تعزيز الصوت",
+                        tint = if (active) primary else Color.White
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        "تعزيز ${state.audioBoostPercent}%",
+                        color = if (active) primary else Color.White,
+                        fontSize = 12.sp
+                    )
                 }
                 TextButton(onClick = onToggleSlowedReverb) {
                     val isSlowed = state.playbackSpeed < 0.95f && state.reverbEnabled

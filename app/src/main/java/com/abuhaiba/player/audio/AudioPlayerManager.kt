@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.media.audiofx.BassBoost
 import android.media.audiofx.Equalizer
+import android.media.audiofx.LoudnessEnhancer
 import android.media.audiofx.PresetReverb
 import android.media.audiofx.Virtualizer
 import android.media.audiofx.Visualizer
@@ -52,6 +53,7 @@ data class AudioUiState(
     val lyrics: List<LrcLine> = emptyList(),
     val sleepTimerRemainingSec: Long = 0L,
     val sleepAtEndOfTrack: Boolean = false,
+    val audioBoostPercent: Int = 100,
     val equalizer: EqualizerState = EqualizerState()
 )
 
@@ -72,6 +74,7 @@ class AudioPlayerManager(
     @Suppress("DEPRECATION")
     private var virtualizer: Virtualizer? = null
     private var presetReverb: PresetReverb? = null
+    private var loudnessEnhancer: LoudnessEnhancer? = null
     private var audioVisualizer: Visualizer? = null
     private val fftBuffer = ByteArray(128)
 
@@ -145,6 +148,15 @@ class AudioPlayerManager(
             presetReverb = PresetReverb(0, 0).apply {
                 preset = _state.value.reverbPreset.toShort()
                 enabled = _state.value.reverbEnabled
+            }
+            loudnessEnhancer = LoudnessEnhancer(0).apply {
+                val gainMb = when (_state.value.audioBoostPercent) {
+                    150 -> 400
+                    200 -> 900
+                    else -> 0
+                }
+                setTargetGain(gainMb)
+                enabled = gainMb > 0
             }
             applyEqualizer(_state.value.equalizer)
         }
@@ -361,6 +373,27 @@ class AudioPlayerManager(
         PlayerWidgetProvider.refreshAll(appContext)
     }
 
+    fun cycleAudioBoost() {
+        val next = when (_state.value.audioBoostPercent) {
+            100 -> 150
+            150 -> 200
+            else -> 100
+        }
+        val gainMb = when (next) {
+            150 -> 400
+            200 -> 900
+            else -> 0
+        }
+        _state.update { it.copy(audioBoostPercent = next) }
+        runCatching {
+            if (loudnessEnhancer == null) {
+                loudnessEnhancer = LoudnessEnhancer(0)
+            }
+            loudnessEnhancer?.setTargetGain(gainMb)
+            loudnessEnhancer?.enabled = gainMb > 0
+        }
+    }
+
     fun release() {
         tickerJob?.cancel()
         sleepJob?.cancel()
@@ -368,6 +401,8 @@ class AudioPlayerManager(
         runCatching { bassBoost?.release() }
         runCatching { virtualizer?.release() }
         runCatching { presetReverb?.release() }
+        runCatching { loudnessEnhancer?.release() }
+        loudnessEnhancer = null
         runCatching { audioVisualizer?.release() }
         controller?.release()
         controller = null
