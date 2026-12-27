@@ -1,16 +1,16 @@
 {
-  "versionName": "1.5.1",
-  "versionCode": 9,
-  "releaseTitle": "ABU HAIBA PLAYER v1.5.1",
-  "releaseNotes": "- feat: clearly labeled Audio Boost (تعزيز 100-200%) in both Video & Audio players (v1.5.1) (#9)",
-  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.5.1",
+  "versionName": "1.5.2",
+  "versionCode": 10,
+  "releaseTitle": "ABU HAIBA PLAYER v1.5.2",
+  "releaseNotes": "- feat: instant search bar in AudioScreen (v1.5.2) (#10)",
+  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.5.2",
   "assets": [
     {
       "name": "app-release.apk",
-      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.5.1/app-release.apk",
-      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.5.1/app-release.apk",
-      "size": 16538670,
-      "sha256": "ad0a6423152090f444e320d7c3b9758707383255ea0b859a29815ca18a13e6a5"
+      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.5.2/app-release.apk",
+      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.5.2/app-release.apk",
+      "size": 16538666,
+      "sha256": "25a3c8ac0c90a4611551e4297b1696179ec8d08aac38562ce7a10c17174affea"
     }
   ]
 }
