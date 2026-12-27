@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
@@ -134,7 +135,8 @@ fun AudioScreen(
     onAddRadio: (String, String, String) -> Unit,
     onDeleteRadio: (String) -> Unit,
     onAddPodcastFeed: (String) -> Unit,
-    onOpenPodcastFeed: (PodcastFeed) -> Unit
+    onOpenPodcastFeed: (PodcastFeed) -> Unit,
+    onOpenFolderManager: () -> Unit = {}
 ) {
     var tab by remember { mutableStateOf(AudioTab.TRACKS) }
     var searchQuery by remember { mutableStateOf("") }
@@ -177,6 +179,13 @@ fun AudioScreen(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onOpenFolderManager) {
+                    Icon(
+                        Icons.Rounded.Folder,
+                        contentDescription = "إدارة المجلدات",
+                        tint = if (hiddenFolders.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = onToggleHideAlbumArt) {
                     Icon(
                         if (hideAlbumArt) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,

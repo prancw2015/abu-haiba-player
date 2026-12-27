@@ -47,6 +47,9 @@ class PlayerRepository(context: Context) {
     private val _hiddenAudioFolders = MutableStateFlow(loadStringSet(KEY_HIDDEN_AUDIO_FOLDERS))
     val hiddenAudioFolders: StateFlow<Set<String>> = _hiddenAudioFolders.asStateFlow()
 
+    private val _hiddenVideoFolders = MutableStateFlow(loadStringSet(KEY_HIDDEN_VIDEO_FOLDERS))
+    val hiddenVideoFolders: StateFlow<Set<String>> = _hiddenVideoFolders.asStateFlow()
+
     private val _trackBookmarks = MutableStateFlow(loadList<TrackBookmark>(bookmarksFile))
     val trackBookmarks: StateFlow<List<TrackBookmark>> = _trackBookmarks.asStateFlow()
 
@@ -214,6 +217,22 @@ class PlayerRepository(context: Context) {
         prefs.edit().putStringSet(KEY_HIDDEN_AUDIO_FOLDERS, updated).apply()
     }
 
+    fun setHiddenAudioFolders(folders: Set<String>) {
+        _hiddenAudioFolders.value = folders
+        prefs.edit().putStringSet(KEY_HIDDEN_AUDIO_FOLDERS, folders).apply()
+    }
+
+    fun toggleHiddenVideoFolder(folderName: String) {
+        val updated = toggleInSet(_hiddenVideoFolders.value, folderName)
+        _hiddenVideoFolders.value = updated
+        prefs.edit().putStringSet(KEY_HIDDEN_VIDEO_FOLDERS, updated).apply()
+    }
+
+    fun setHiddenVideoFolders(folders: Set<String>) {
+        _hiddenVideoFolders.value = folders
+        prefs.edit().putStringSet(KEY_HIDDEN_VIDEO_FOLDERS, folders).apply()
+    }
+
     private fun toggleInSet(set: Set<String>, item: String): Set<String> =
         if (item in set) set - item else set + item
 
@@ -269,5 +288,6 @@ class PlayerRepository(context: Context) {
         private const val KEY_IPTV_FAVS = "iptv_favs"
         private const val KEY_HIDDEN_AUDIO_IDS = "hidden_audio_ids"
         private const val KEY_HIDDEN_AUDIO_FOLDERS = "hidden_audio_folders"
+        private const val KEY_HIDDEN_VIDEO_FOLDERS = "hidden_video_folders"
     }
 }
