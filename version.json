@@ -1,16 +1,16 @@
 {
-  "versionName": "1.4.0",
-  "versionCode": 6,
-  "releaseTitle": "ABU HAIBA PLAYER v1.4.0",
-  "releaseNotes": "• سبكترم 16 باند حقيقي يتحرك مع الموسيقى الفعلية.\n• عرض الإيقاع (Beat & BPM) مع نبض بصري وقياس يدوي Tap Tempo.\n• لوحة الصوت وإيكولايزر كامل بـ 12 بريسِت جاهز + Bass Boost + 3D + Loudness + Reverb.\n• نافذة التشغيل العائمة القابلة للسحب فوق أي شاشة.",
-  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/tree/releases",
+  "versionName": "1.7.0",
+  "versionCode": 12,
+  "releaseTitle": "ABU HAIBA PLAYER v1.7.0",
+  "releaseNotes": "- v1.7.0: Merge v1.6.0 updates with 16-band real FFT spectrum, Beat/BPM monitor, Sound Panel + 12 EQ presets, and Floating Playback Window",
+  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.7.0",
   "assets": [
     {
-      "name": "ABU-HAIBA-PLAYER-v1.4.0-release.apk",
-      "url": "https://raw.githubusercontent.com/prancw2015/abu-haiba-player/releases/ABU-HAIBA-PLAYER-v1.4.0-release.apk",
-      "browser_download_url": "https://raw.githubusercontent.com/prancw2015/abu-haiba-player/releases/ABU-HAIBA-PLAYER-v1.4.0-release.apk",
-      "size": 16571466,
-      "sha256": "e5259efc902a83d040cca02d523346665d120665514962cacc9bd8e286d52452"
+      "name": "app-release.apk",
+      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.7.0/app-release.apk",
+      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.7.0/app-release.apk",
+      "size": 16587846,
+      "sha256": "82be805cda2996a6070041e81493a254ee5d918a22c07f377a40179050051916"
     }
   ]
 }
