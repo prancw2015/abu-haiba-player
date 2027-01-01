@@ -79,6 +79,7 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
     val trackBookmarks: StateFlow<List<TrackBookmark>> = repository.trackBookmarks
     val trackLoops: StateFlow<List<TrackLoop>> = repository.trackLoops
     val hiddenAudioIds: StateFlow<Set<String>> = repository.hiddenAudioIds
+    val hiddenVideoIds: StateFlow<Set<String>> = repository.hiddenVideoIds
     val hiddenAudioFolders: StateFlow<Set<String>> = repository.hiddenAudioFolders
     val hiddenVideoFolders: StateFlow<Set<String>> = repository.hiddenVideoFolders
     val audioState: StateFlow<AudioUiState> = audioPlayer.state
@@ -566,6 +567,12 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         repository.toggleHiddenAudio(id)
         val isNowHidden = id in repository.hiddenAudioIds.value
         toast(if (isNowHidden) "تم إخفاء المقطع من القائمة" else "تم إظهار المقطع في القائمة")
+    }
+
+    fun toggleHiddenVideo(id: String) {
+        repository.toggleHiddenVideo(id)
+        val isNowHidden = id in repository.hiddenVideoIds.value
+        toast(if (isNowHidden) "تم إخفاء الفيديو من القائمة" else "تم إظهار الفيديو في القائمة")
     }
 
     fun toggleHiddenAudioFolder(folderName: String) {

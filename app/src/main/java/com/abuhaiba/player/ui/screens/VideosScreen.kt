@@ -29,14 +29,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.LightMode
-import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -86,11 +90,23 @@ fun VideosScreen(
     onPlayDirectUrl: (String, String, String?, String?) -> Unit,
     onToggleFavorite: (String) -> Unit,
     hiddenFolders: Set<String> = emptySet(),
+    hiddenVideoIds: Set<String> = emptySet(),
+    onToggleHideVideo: (String) -> Unit = {},
+    hasHiddenPin: Boolean = false,
+    biometricEnabled: Boolean = true,
+    onSetHiddenPin: (String?) -> Unit = {},
+    onVerifyHiddenPin: (String) -> Boolean = { true },
     onOpenFolderManager: () -> Unit = {}
 ) {
     var search by remember { mutableStateOf("") }
     var selectedFolder by remember { mutableStateOf("الكل") }
     var onlyFavorites by remember { mutableStateOf(false) }
+    var showHiddenVideos by remember { mutableStateOf(false) }
+    var isHiddenUnlocked by remember { mutableStateOf(false) }
+    var unlockPinInput by remember { mutableStateOf("") }
+    var unlockPinError by remember { mutableStateOf(false) }
+    var showSetPinDialog by remember { mutableStateOf(false) }
+    var newPinInput by remember { mutableStateOf("") }
     var sortOption by remember { mutableStateOf(SortOption.DATE_DESC) }
     var showUrlDialog by remember { mutableStateOf(false) }
     var urlInput by remember { mutableStateOf("") }
@@ -104,24 +120,28 @@ fun VideosScreen(
         }
     }
 
-    val visibleVideos = remember(videos, hiddenFolders) {
-        videos.filter { it.folderName !in hiddenFolders }
+    val visibleVideos = remember(videos, hiddenFolders, hiddenVideoIds) {
+        videos.filter { it.id !in hiddenVideoIds && it.folderName !in hiddenFolders }
+    }
+    val hiddenVideosList = remember(videos, hiddenFolders, hiddenVideoIds) {
+        videos.filter { it.id in hiddenVideoIds || it.folderName in hiddenFolders }
     }
 
     val folders = remember(visibleVideos) {
         listOf("الكل") + visibleVideos.map { it.folderName }.distinct().sorted()
     }
 
-    val filtered = remember(visibleVideos, search, selectedFolder, onlyFavorites, sortOption, favorites) {
-        val base = visibleVideos.filter { v ->
-            val matchFolder = selectedFolder == "الكل" || v.folderName == selectedFolder
+    val filtered = remember(visibleVideos, hiddenVideosList, showHiddenVideos, search, selectedFolder, onlyFavorites, sortOption, favorites) {
+        val sourceList = if (showHiddenVideos) hiddenVideosList else visibleVideos
+        val base = sourceList.filter { v ->
+            val matchFolder = showHiddenVideos || selectedFolder == "الكل" || v.folderName == selectedFolder
             val matchFav = !onlyFavorites || v.id in favorites
             val matchSearch = search.isBlank() || v.title.contains(search, true) || v.folderName.contains(search, true)
             matchFolder && matchFav && matchSearch
         }
         when (sortOption) {
             SortOption.DATE_DESC -> base.sortedByDescending { it.dateAddedSec }
-            SortOption.NAME_ASC -> base.sortedBy { it.title.lowercase() }
+            SortOption.NAME_ASC -> base.sortedBy { v -> v.title.lowercase() }
             SortOption.SIZE_DESC -> base.sortedByDescending { it.sizeBytes }
             SortOption.DURATION_DESC -> base.sortedByDescending { it.durationMs }
         }
@@ -281,6 +301,17 @@ fun VideosScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilterChip(
+                    selected = showHiddenVideos,
+                    onClick = {
+                        showHiddenVideos = !showHiddenVideos
+                        if (!showHiddenVideos) isHiddenUnlocked = false
+                    },
+                    label = {
+                        Text(if (hasHiddenPin) "🔒 المخفية (${hiddenVideosList.size})" else "المخفية (${hiddenVideosList.size})")
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.VisibilityOff, null, modifier = Modifier.size(16.dp)) }
+                )
+                FilterChip(
                     selected = onlyFavorites,
                     onClick = { onlyFavorites = !onlyFavorites },
                     label = { Text("المفضلة") },
@@ -294,93 +325,208 @@ fun VideosScreen(
                     },
                     label = { Text("ترتيب: ${sortOption.labelAr}") }
                 )
-                folders.forEach { folder ->
-                    FilterChip(
-                        selected = selectedFolder == folder,
-                        onClick = { selectedFolder = folder },
-                        label = { Text(folder) }
-                    )
+                if (!showHiddenVideos) {
+                    folders.forEach { folder ->
+                        FilterChip(
+                            selected = selectedFolder == folder,
+                            onClick = { selectedFolder = folder },
+                            label = { Text(folder) }
+                        )
+                    }
                 }
             }
         }
 
-        if (filtered.isEmpty()) {
+        if (showHiddenVideos && hasHiddenPin && !isHiddenUnlocked) {
             item {
-                EmptyStateCard(
-                    icon = Icons.Rounded.VideoLibrary,
-                    title = "لا توجد فيديوهات معروضة",
-                    subtitle = "تأكد من منح إذن الوصول للميديا، أو استخدم \"فتح رابط مباشر\" لتشغيل أي رابط فيديو أو IPTV (M3U8 / MP4 / MKV / RTSP)."
-                )
-            }
-        } else {
-            items(filtered, key = { it.id }) { item ->
-                val isFav = item.id in favorites
+                val context = androidx.compose.ui.platform.LocalContext.current
                 Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onPlayVideo(item, filtered) },
-                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .width(116.dp)
-                                .aspectRatio(16f / 10f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                        Icon(Icons.Rounded.Lock, null, tint = CyanPrimary, modifier = Modifier.size(44.dp))
+                        Text("الفيديوهات المخفية محمية برقم سري", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        OutlinedTextField(
+                            value = unlockPinInput,
+                            onValueChange = { unlockPinInput = it.filter { c -> c.isDigit() }.take(8); unlockPinError = false },
+                            label = { Text("أدخل الرقم السري (PIN)") },
+                            singleLine = true,
+                            isError = unlockPinError,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (unlockPinError) {
+                            Text("الرقم السري غير صحيح", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                        }
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    if (onVerifyHiddenPin(unlockPinInput)) {
+                                        isHiddenUnlocked = true
+                                        unlockPinInput = ""
+                                        unlockPinError = false
+                                    } else {
+                                        unlockPinError = true
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) { Text("فتح") }
+                            val activity = context as? androidx.fragment.app.FragmentActivity
+                            if (biometricEnabled && activity != null) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val executor = androidx.core.content.ContextCompat.getMainExecutor(activity)
+                                        val prompt = androidx.biometric.BiometricPrompt(
+                                            activity,
+                                            executor,
+                                            object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                                                override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                                                    isHiddenUnlocked = true
+                                                    unlockPinInput = ""
+                                                    unlockPinError = false
+                                                }
+                                            }
+                                        )
+                                        val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                                            .setTitle("فتح الفيديوهات المخفية")
+                                            .setSubtitle("استخدم بصمة الإصبع للوصول")
+                                            .setNegativeButtonText("إلغاء")
+                                            .build()
+                                        prompt.authenticate(info)
+                                    }
+                                ) {
+                                    Icon(Icons.Rounded.Fingerprint, null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("البصمة")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            if (showHiddenVideos) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            AsyncImage(
-                                model = item.uriString,
-                                contentDescription = item.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                            Text(
+                                if (hasHiddenPin) "🔒 محمية برقم سري" else "🔓 بدون رقم سري",
+                                style = MaterialTheme.typography.labelLarge
                             )
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (hasHiddenPin) {
+                                    TextButton(onClick = { isHiddenUnlocked = false }) { Text("قفل الآن") }
+                                    TextButton(onClick = { onSetHiddenPin(null) }) { Text("إلغاء القفل", color = MaterialTheme.colorScheme.error) }
+                                } else {
+                                    TextButton(onClick = { newPinInput = ""; showSetPinDialog = true }) { Text("تعيين رقم سري") }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (filtered.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        icon = Icons.Rounded.VideoLibrary,
+                        title = if (showHiddenVideos) "لا توجد فيديوهات مخفية" else "لا توجد فيديوهات معروضة",
+                        subtitle = if (showHiddenVideos) "اضغط على أيقونة العين بجانب أي فيديو لإخفائه عن القائمة الرئيسية." else "تأكد من منح إذن الوصول للميديا، أو استخدم \"فتح رابط مباشر\" لتشغيل أي رابط فيديو أو IPTV (M3U8 / MP4 / MKV / RTSP)."
+                    )
+                }
+            } else {
+                items(filtered, key = { it.id }) { item ->
+                    val isFav = item.id in favorites
+                    val isVideoHidden = item.id in hiddenVideoIds
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onPlayVideo(item, filtered) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(6.dp),
-                                color = Color.Black.copy(alpha = 0.72f),
-                                modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                                    .width(116.dp)
+                                    .aspectRatio(16f / 10f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant)
                             ) {
+                                AsyncImage(
+                                    model = item.uriString,
+                                    contentDescription = item.title,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.6f))))
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(6.dp),
+                                    color = Color.Black.copy(alpha = 0.72f),
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                                ) {
+                                    Text(
+                                        FormatUtils.formatDuration(item.durationMs),
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    FormatUtils.formatDuration(item.durationMs),
-                                    color = Color.White,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                    "${item.folderName} • ${FormatUtils.formatBytes(item.sizeBytes)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (item.height > 0) {
+                                    Text(
+                                        "${item.width}×${item.height}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyanPrimary
+                                    )
+                                }
+                            }
+                            IconButton(onClick = { onToggleHideVideo(item.id) }) {
+                                Icon(
+                                    if (isVideoHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                                    contentDescription = if (isVideoHidden) "إظهار" else "إخفاء",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(item.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                "${item.folderName} • ${FormatUtils.formatBytes(item.sizeBytes)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (item.height > 0) {
-                                Text(
-                                    "${item.width}×${item.height}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = CyanPrimary
+                            IconButton(onClick = { onToggleFavorite(item.id) }) {
+                                Icon(
+                                    if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    contentDescription = "مفضلة",
+                                    tint = if (isFav) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        }
-                        IconButton(onClick = { onToggleFavorite(item.id) }) {
-                            Icon(
-                                if (isFav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = "مفضلة",
-                                tint = if (isFav) Color(0xFFF43F5E) else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
@@ -419,6 +565,34 @@ fun VideosScreen(
             dismissButton = {
                 TextButton(onClick = { showUrlDialog = false }) { Text("إلغاء") }
             }
+        )
+    }
+
+    if (showSetPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showSetPinDialog = false },
+            title = { Text("تأمين الملفات المخفية برقم سري") },
+            text = {
+                OutlinedTextField(
+                    value = newPinInput,
+                    onValueChange = { newPinInput = it.filter { c -> c.isDigit() }.take(8) },
+                    label = { Text("رقم سري (4 إلى 8 أرقام)") },
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword)
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = newPinInput.length >= 4,
+                    onClick = {
+                        onSetHiddenPin(newPinInput)
+                        isHiddenUnlocked = true
+                        showSetPinDialog = false
+                    }
+                ) { Text("حفظ القفل") }
+            },
+            dismissButton = { TextButton(onClick = { showSetPinDialog = false }) { Text("إلغاء") } }
         )
     }
 }

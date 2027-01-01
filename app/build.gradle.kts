@@ -21,8 +21,8 @@ android {
         applicationId = "com.abuhaiba.player"
         minSdk = 24
         targetSdk = 35
-        versionCode = 13
-        versionName = "1.8.0"
+        versionCode = 14
+        versionName = "1.8.1"
 
         vectorDrawables {
             useSupportLibrary = true

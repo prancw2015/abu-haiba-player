@@ -188,6 +188,7 @@ private fun AbuHaibaPlayerRoot(
     val videoFavs by viewModel.videoFavorites.collectAsStateWithLifecycle()
     val audioFavs by viewModel.audioFavorites.collectAsStateWithLifecycle()
     val hiddenAudioIds by viewModel.hiddenAudioIds.collectAsStateWithLifecycle()
+    val hiddenVideoIds by viewModel.hiddenVideoIds.collectAsStateWithLifecycle()
     val hiddenAudioFolders by viewModel.hiddenAudioFolders.collectAsStateWithLifecycle()
     val hiddenVideoFolders by viewModel.hiddenVideoFolders.collectAsStateWithLifecycle()
     val trackBookmarks by viewModel.trackBookmarks.collectAsStateWithLifecycle()
@@ -293,6 +294,12 @@ private fun AbuHaibaPlayerRoot(
                     onPlayResume = viewModel::playResumeEntry,
                     onPlayDirectUrl = { u, t, ua, ref -> viewModel.playDirectUrl(u, t, ua, ref) },
                     onToggleFavorite = viewModel::toggleVideoFavorite,
+                    hiddenVideoIds = hiddenVideoIds,
+                    onToggleHideVideo = viewModel::toggleHiddenVideo,
+                    hasHiddenPin = !settings.hiddenAudioPinHash.isNullOrBlank(),
+                    biometricEnabled = settings.vaultBiometricEnabled,
+                    onSetHiddenPin = viewModel::setHiddenAudioPin,
+                    onVerifyHiddenPin = viewModel::verifyHiddenAudioPin,
                     onOpenFolderManager = {
                         folderManagerInitialTab = 1
                         showFolderManager = true
