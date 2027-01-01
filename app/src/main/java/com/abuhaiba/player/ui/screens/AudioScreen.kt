@@ -127,6 +127,7 @@ fun AudioScreen(
     onToggleHideTrack: (String) -> Unit,
     onToggleHideFolder: (String) -> Unit,
     onToggleHideAlbumArt: () -> Unit,
+    onOpenSoundPanel: () -> Unit = {},
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
     onAddTrackToPlaylist: (String, String) -> Unit,
@@ -175,6 +176,9 @@ fun AudioScreen(
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onOpenSoundPanel) {
+                    Icon(Icons.Rounded.Equalizer, contentDescription = "لوحة الصوت", tint = MaterialTheme.colorScheme.primary)
+                }
                 IconButton(onClick = onToggleHideAlbumArt) {
                     Icon(
                         if (hideAlbumArt) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,

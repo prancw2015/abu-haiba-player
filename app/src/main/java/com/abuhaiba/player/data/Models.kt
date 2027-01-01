@@ -197,7 +197,8 @@ data class EqualizerState(
     val presetName: String = "عادي",
     val bandLevels: List<Int> = listOf(0, 0, 0, 0, 0),
     val bassBoostStrength: Int = 0, // 0..1000
-    val virtualizerStrength: Int = 0 // 0..1000
+    val virtualizerStrength: Int = 0, // 0..1000
+    val loudnessGainMb: Int = 0 // 0..2000 mB
 )
 
 // Audio Bookmarks (Starred moments) & Named A-B Loops

@@ -43,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.produceState
 import com.abuhaiba.player.data.ThemeMode
 import com.abuhaiba.player.ui.components.CustomNavBar
+import com.abuhaiba.player.ui.components.FloatingPlaybackWindow
 import com.abuhaiba.player.ui.components.MiniAudioPlayerBar
 import com.abuhaiba.player.ui.components.NavTabItem
 import com.abuhaiba.player.ui.screens.AudioScreen
@@ -50,6 +51,7 @@ import com.abuhaiba.player.ui.screens.HubScreen
 import com.abuhaiba.player.ui.screens.IptvScreen
 import com.abuhaiba.player.ui.screens.NowPlayingDialog
 import com.abuhaiba.player.ui.screens.SettingsScreen
+import com.abuhaiba.player.ui.screens.SoundPanelDialog
 import com.abuhaiba.player.ui.screens.VideoPlayerScreen
 import com.abuhaiba.player.ui.screens.VideosScreen
 import com.abuhaiba.player.ui.theme.AbuHaibaPlayerTheme
@@ -170,6 +172,8 @@ private fun AbuHaibaPlayerRoot(
     val context = LocalContext.current
     var currentTab by rememberSaveable { mutableStateOf(PlayerTab.VIDEOS) }
     var showNowPlaying by rememberSaveable { mutableStateOf(false) }
+    var showFloatingWindow by rememberSaveable { mutableStateOf(false) }
+    var showSoundPanel by rememberSaveable { mutableStateOf(false) }
     var selectedArtistFilter by rememberSaveable { mutableStateOf<String?>(null) }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -239,6 +243,8 @@ private fun AbuHaibaPlayerRoot(
                     state = audioState,
                     hideAlbumArt = settings.hideAlbumArt,
                     onOpenNowPlaying = { showNowPlaying = true },
+                    onOpenFloatingWindow = { showFloatingWindow = true },
+                    onOpenSoundPanel = { showSoundPanel = true },
                     onTogglePlayPause = viewModel.audioPlayer::togglePlayPause,
                     onNext = viewModel.audioPlayer::playNext,
                     onPrevious = viewModel.audioPlayer::playPrevious,
@@ -301,6 +307,7 @@ private fun AbuHaibaPlayerRoot(
                     onToggleHideTrack = viewModel::toggleHiddenAudio,
                     onToggleHideFolder = viewModel::toggleHiddenAudioFolder,
                     onToggleHideAlbumArt = viewModel::toggleHideAlbumArt,
+                    onOpenSoundPanel = { showSoundPanel = true },
                     onCreatePlaylist = viewModel::createAudioPlaylist,
                     onDeletePlaylist = viewModel::deleteAudioPlaylist,
                     onAddTrackToPlaylist = viewModel::addTrackToPlaylist,
@@ -432,7 +439,40 @@ private fun AbuHaibaPlayerRoot(
             onSelectArtist = { artist ->
                 selectedArtistFilter = artist
                 currentTab = PlayerTab.AUDIO
-            }
+            },
+            onOpenSoundPanel = { showSoundPanel = true },
+            onOpenFloatingWindow = { showFloatingWindow = true }
+        )
+    }
+
+    if (showFloatingWindow && audioState.currentTrack != null) {
+        FloatingPlaybackWindow(
+            state = audioState,
+            hideAlbumArt = settings.hideAlbumArt,
+            onDismiss = { showFloatingWindow = false },
+            onExpandFull = {
+                showFloatingWindow = false
+                showNowPlaying = true
+            },
+            onOpenSoundPanel = { showSoundPanel = true },
+            onTogglePlayPause = viewModel.audioPlayer::togglePlayPause,
+            onSeek = viewModel.audioPlayer::seekTo,
+            onNext = viewModel.audioPlayer::playNext,
+            onPrev = viewModel.audioPlayer::playPrevious,
+            onToggleShuffle = viewModel.audioPlayer::toggleShuffle,
+            onCycleRepeat = viewModel.audioPlayer::cycleRepeatMode
+        )
+    }
+
+    if (showSoundPanel) {
+        SoundPanelDialog(
+            state = audioState,
+            onDismiss = { showSoundPanel = false },
+            onApplyEq = viewModel::applyEqualizer,
+            onSetSpeedAndPitch = viewModel.audioPlayer::setSpeedAndPitch,
+            onSetReverb = { enabled, preset -> viewModel.audioPlayer.setReverb(enabled, preset) },
+            onToggleSlowedReverb = viewModel.audioPlayer::toggleSlowedReverbPreset,
+            onReattachVisualizer = viewModel.audioPlayer::reattachVisualizer
         )
     }
 }

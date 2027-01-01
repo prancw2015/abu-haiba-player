@@ -144,7 +144,9 @@ fun NowPlayingDialog(
     onChangePlayerStyle: (PlayerScreenStyle) -> Unit,
     onChangeVisualizerStyle: (VisualizerStyle) -> Unit,
     onToggleHideAlbumArt: () -> Unit,
-    onSelectArtist: (String) -> Unit
+    onSelectArtist: (String) -> Unit,
+    onOpenSoundPanel: () -> Unit = {},
+    onOpenFloatingWindow: () -> Unit = {}
 ) {
     val track = state.currentTrack ?: return
     val trackBookmarks = remember(bookmarks, track.id) { bookmarks.filter { it.trackId == track.id } }
@@ -206,8 +208,15 @@ fun NowPlayingDialog(
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     )
-                    if (settings.dynamicColorEnabled) {
-                        Text("ألوان ديناميكية ✨", color = primary, fontSize = 10.sp)
+                    val subtitleInfo = buildString {
+                        if (state.estimatedBpm > 0) append("${state.estimatedBpm} BPM")
+                        if (settings.dynamicColorEnabled) {
+                            if (isNotEmpty()) append(" • ")
+                            append("ألوان ديناميكية ✨")
+                        }
+                    }
+                    if (subtitleInfo.isNotEmpty()) {
+                        Text(subtitleInfo, color = primary, fontSize = 10.sp)
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -221,8 +230,8 @@ fun NowPlayingDialog(
                     IconButton(onClick = { showStylePicker = true }) {
                         Icon(Icons.Rounded.Palette, contentDescription = "ستايل المشغل", tint = Color.White)
                     }
-                    IconButton(onClick = { showEq = true }) {
-                        Icon(Icons.Rounded.Equalizer, contentDescription = "Equalizer", tint = primary)
+                    IconButton(onClick = { onOpenSoundPanel() }) {
+                        Icon(Icons.Rounded.Equalizer, contentDescription = "لوحة الصوت", tint = primary)
                     }
                 }
             }
@@ -561,6 +570,17 @@ fun NowPlayingDialog(
                     Icon(Icons.Rounded.GraphicEq, null, tint = primary)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(settings.visualizerStyle.labelAr, color = Color.White, fontSize = 12.sp)
+                }
+                TextButton(onClick = onOpenSoundPanel) {
+                    Icon(Icons.Rounded.Equalizer, null, tint = primary)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("لوحة الصوت", color = Color.White, fontSize = 12.sp)
+                }
+                TextButton(onClick = {
+                    onDismiss()
+                    onOpenFloatingWindow()
+                }) {
+                    Text("نافذة التشغيل", color = primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

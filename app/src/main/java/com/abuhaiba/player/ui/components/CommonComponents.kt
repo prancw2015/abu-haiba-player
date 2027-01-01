@@ -19,8 +19,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -116,6 +118,8 @@ fun MiniAudioPlayerBar(
     state: AudioUiState,
     hideAlbumArt: Boolean = false,
     onOpenNowPlaying: () -> Unit,
+    onOpenFloatingWindow: () -> Unit = {},
+    onOpenSoundPanel: () -> Unit = {},
     onTogglePlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
@@ -148,7 +152,7 @@ fun MiniAudioPlayerBar(
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -177,20 +181,26 @@ fun MiniAudioPlayerBar(
                             maxLines = 1
                         )
                     }
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "السابق")
+                    IconButton(onClick = onOpenSoundPanel, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.GraphicEq, contentDescription = "لوحة الصوت", tint = accent, modifier = Modifier.size(18.dp))
                     }
-                    IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(36.dp)) {
+                    IconButton(onClick = onOpenFloatingWindow, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "نافذة التشغيل", modifier = Modifier.size(17.dp))
+                    }
+                    IconButton(onClick = onPrevious, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "السابق", modifier = Modifier.size(20.dp))
+                    }
+                    IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(34.dp)) {
                         Icon(
                             if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = "تشغيل/إيقاف",
                             tint = accent
                         )
                     }
-                    IconButton(onClick = onNext, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.SkipNext, contentDescription = "التالي")
+                    IconButton(onClick = onNext, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Rounded.SkipNext, contentDescription = "التالي", modifier = Modifier.size(20.dp))
                     }
-                    IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(26.dp)) {
                         Icon(Icons.Rounded.Close, contentDescription = "إغلاق", modifier = Modifier.size(16.dp))
                     }
                 }
