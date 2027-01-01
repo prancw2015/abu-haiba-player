@@ -187,9 +187,6 @@ fun MiniAudioPlayerBar(
                     IconButton(onClick = onOpenFloatingWindow, modifier = Modifier.size(30.dp)) {
                         Icon(Icons.Rounded.PictureInPictureAlt, contentDescription = "نافذة التشغيل", modifier = Modifier.size(17.dp))
                     }
-                    IconButton(onClick = onPrevious, modifier = Modifier.size(30.dp)) {
-                        Icon(Icons.Rounded.SkipPrevious, contentDescription = "السابق", modifier = Modifier.size(20.dp))
-                    }
                     IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(34.dp)) {
                         Icon(
                             if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,

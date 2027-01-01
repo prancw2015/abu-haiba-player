@@ -304,6 +304,7 @@ data class AppSettings(
     val visualizerEnabled: Boolean = true,
     val visualizerStyle: VisualizerStyle = VisualizerStyle.WAVE,
     val hideAlbumArt: Boolean = false,
+    val hiddenAudioPinHash: String? = null,
     val googleAccountEmail: String? = null,
     val widgetConfig: WidgetConfig = WidgetConfig()
 )

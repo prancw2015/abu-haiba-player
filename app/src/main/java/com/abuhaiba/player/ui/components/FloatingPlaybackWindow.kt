@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -89,6 +90,11 @@ fun FloatingPlaybackWindow(
     var offsetY by remember { mutableFloatStateOf(0f) }
     val beatScale by animateFloatAsState(1f + state.beatPulse * 0.16f, label = "winBeat")
 
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val maxDragX = with(density) { (config.screenWidthDp.dp * 0.25f).toPx() }
+    val maxDragY = with(density) { (config.screenHeightDp.dp * 0.30f).toPx() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -99,12 +105,13 @@ fun FloatingPlaybackWindow(
             modifier = Modifier
                 .offset { IntOffset(offsetX.roundToInt(), offsetY.roundToInt()) }
                 .fillMaxWidth()
+                .widthIn(max = 380.dp)
                 .shadow(24.dp, RoundedCornerShape(24.dp))
-                .pointerInput(Unit) {
+                .pointerInput(maxDragX, maxDragY) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
-                        offsetX += dragAmount.x
-                        offsetY += dragAmount.y
+                        offsetX = (offsetX + dragAmount.x).coerceIn(-maxDragX, maxDragX)
+                        offsetY = (offsetY + dragAmount.y).coerceIn(-maxDragY, maxDragY)
                     }
                 },
             shape = RoundedCornerShape(24.dp),

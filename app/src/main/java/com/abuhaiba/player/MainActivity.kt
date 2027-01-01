@@ -32,11 +32,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -326,7 +329,11 @@ private fun AbuHaibaPlayerRoot(
                     onOpenFolderManager = {
                         folderManagerInitialTab = 0
                         showFolderManager = true
-                    }
+                    },
+                    hasHiddenPin = !settings.hiddenAudioPinHash.isNullOrBlank(),
+                    biometricEnabled = settings.vaultBiometricEnabled,
+                    onSetHiddenPin = viewModel::setHiddenAudioPin,
+                    onVerifyHiddenPin = viewModel::verifyHiddenAudioPin
                 )
 
                 PlayerTab.IPTV -> IptvScreen(
@@ -494,16 +501,81 @@ private fun AbuHaibaPlayerRoot(
     }
 
     if (showFolderManager) {
-        com.abuhaiba.player.ui.components.FolderFilterDialog(
-            initialTab = folderManagerInitialTab,
-            audioTracks = audioTracks,
-            videos = videos,
-            hiddenAudioFolders = hiddenAudioFolders,
-            hiddenVideoFolders = hiddenVideoFolders,
-            onToggleAudioFolder = viewModel::toggleHiddenAudioFolder,
-            onToggleVideoFolder = viewModel::toggleHiddenVideoFolder,
-            onHideCallRecordings = viewModel::hideCallRecordingFolders,
-            onDismiss = { showFolderManager = false }
-        )
+        val hasPin = !settings.hiddenAudioPinHash.isNullOrBlank()
+        var folderUnlocked by rememberSaveable(showFolderManager) { mutableStateOf(!hasPin) }
+        if (!folderUnlocked) {
+            var pinText by remember { mutableStateOf("") }
+            var pinErr by remember { mutableStateOf(false) }
+            val activity = context as? FragmentActivity
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { showFolderManager = false },
+                title = { Text("حماية المجلدات والفيديوهات المخفية 🔒") },
+                text = {
+                    Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                        Text("أدخل الرقم السري لفتح إدارة المجلدات المخفية:")
+                        androidx.compose.material3.OutlinedTextField(
+                            value = pinText,
+                            onValueChange = { pinText = it.filter { c -> c.isDigit() }.take(8); pinErr = false },
+                            label = { Text("الرقم السري (PIN)") },
+                            singleLine = true,
+                            isError = pinErr,
+                            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                                keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword
+                            )
+                        )
+                        if (pinErr) {
+                            Text("الرقم السري غير صحيح", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.Button(onClick = {
+                        if (viewModel.verifyHiddenAudioPin(pinText)) {
+                            folderUnlocked = true
+                        } else {
+                            pinErr = true
+                        }
+                    }) { Text("فتح") }
+                },
+                dismissButton = {
+                    androidx.compose.foundation.layout.Row {
+                        if (settings.vaultBiometricEnabled && activity != null) {
+                            androidx.compose.material3.TextButton(onClick = {
+                                val executor = ContextCompat.getMainExecutor(activity)
+                                val prompt = androidx.biometric.BiometricPrompt(
+                                    activity,
+                                    executor,
+                                    object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                                        override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                                            folderUnlocked = true
+                                        }
+                                    }
+                                )
+                                val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                                    .setTitle("فتح المجلدات المخفية")
+                                    .setSubtitle("استخدم بصمة الإصبع للوصول")
+                                    .setNegativeButtonText("إلغاء")
+                                    .build()
+                                prompt.authenticate(info)
+                            }) { Text("البصمة") }
+                        }
+                        androidx.compose.material3.TextButton(onClick = { showFolderManager = false }) { Text("إلغاء") }
+                    }
+                }
+            )
+        } else {
+            com.abuhaiba.player.ui.components.FolderFilterDialog(
+                initialTab = folderManagerInitialTab,
+                audioTracks = audioTracks,
+                videos = videos,
+                hiddenAudioFolders = hiddenAudioFolders,
+                hiddenVideoFolders = hiddenVideoFolders,
+                onToggleAudioFolder = viewModel::toggleHiddenAudioFolder,
+                onToggleVideoFolder = viewModel::toggleHiddenVideoFolder,
+                onHideCallRecordings = viewModel::hideCallRecordingFolders,
+                onDismiss = { showFolderManager = false }
+            )
+        }
     }
 }

@@ -693,6 +693,14 @@ class PlayerViewModel(application: Application) : AndroidViewModel(application) 
         repository.updateSettings { it.copy(hideAlbumArt = !it.hideAlbumArt) }
         PlayerWidgetProvider.refreshAll(app)
     }
+    fun setHiddenAudioPin(pin: String?) {
+        repository.updateSettings {
+            it.copy(hiddenAudioPinHash = pin?.takeIf { p -> p.length >= 4 }?.let { p -> VaultManager.hashPin(p) })
+        }
+        toast(if (pin.isNullOrBlank()) "تم إلغاء قفل الصوتيات المخفية" else "تم تأمين الصوتيات المخفية برقم سري 🔒")
+    }
+    fun verifyHiddenAudioPin(pin: String): Boolean =
+        VaultManager.verifyPin(pin, settings.value.hiddenAudioPinHash)
     fun setGoogleAccountEmail(email: String?) {
         repository.updateSettings { it.copy(googleAccountEmail = email) }
         if (!email.isNullOrBlank()) toast("تم ربط الحساب: $email")

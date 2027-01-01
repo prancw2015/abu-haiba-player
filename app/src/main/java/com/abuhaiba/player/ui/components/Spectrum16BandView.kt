@@ -102,7 +102,7 @@ fun Spectrum16BandView(
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(110.dp)
+                    .height(96.dp)
             ) {
                 val count = 16
                 val w = size.width
@@ -159,11 +159,12 @@ fun Spectrum16BandView(
                 BAND_LABELS_16.forEach { lbl ->
                     Text(
                         text = lbl,
-                        color = Color.White.copy(alpha = 0.55f),
-                        fontSize = 7.5.sp,
+                        color = Color.White.copy(alpha = 0.6f),
+                        fontSize = 6.5.sp,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.weight(1f),
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }

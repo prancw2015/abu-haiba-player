@@ -94,6 +94,8 @@ import com.abuhaiba.player.ui.components.EmptyStateCard
 import com.abuhaiba.player.ui.theme.CyanPrimary
 import com.abuhaiba.player.ui.theme.VioletAccent
 
+import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -137,9 +139,18 @@ fun AudioScreen(
     onDeleteRadio: (String) -> Unit,
     onAddPodcastFeed: (String) -> Unit,
     onOpenPodcastFeed: (PodcastFeed) -> Unit,
-    onOpenFolderManager: () -> Unit = {}
+    onOpenFolderManager: () -> Unit = {},
+    hasHiddenPin: Boolean = false,
+    biometricEnabled: Boolean = true,
+    onSetHiddenPin: (String?) -> Unit = {},
+    onVerifyHiddenPin: (String) -> Boolean = { true }
 ) {
     var tab by remember { mutableStateOf(AudioTab.TRACKS) }
+    var isHiddenUnlocked by remember { mutableStateOf(false) }
+    var showSetPinDialog by remember { mutableStateOf(false) }
+    var newPinInput by remember { mutableStateOf("") }
+    var unlockPinInput by remember { mutableStateOf("") }
+    var unlockPinError by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var activeArtist by remember(selectedArtistFilter) { mutableStateOf(selectedArtistFilter) }
     var artistChooser by remember { mutableStateOf<List<String>?>(null) }
@@ -217,7 +228,14 @@ fun AudioScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             AudioTab.entries.forEach { t ->
-                FilterChip(selected = tab == t, onClick = { tab = t }, label = { Text(t.labelAr) })
+                FilterChip(
+                    selected = tab == t,
+                    onClick = {
+                        if (t != AudioTab.HIDDEN) isHiddenUnlocked = false
+                        tab = t
+                    },
+                    label = { Text(if (t == AudioTab.HIDDEN && hasHiddenPin) "🔒 ${t.labelAr}" else t.labelAr) }
+                )
             }
         }
 
@@ -343,40 +361,145 @@ fun AudioScreen(
             }
 
             AudioTab.HIDDEN -> {
-                if (hiddenTracks.isEmpty() && hiddenFolders.isEmpty()) {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.VisibilityOff,
-                        title = "لا توجد ملفات مخفية",
-                        subtitle = "اضغط على أيقونة العين بجانب أي أغنية لإخفائها عن القائمة الرئيسية."
-                    )
-                } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 110.dp)) {
-                        if (hiddenFolders.isNotEmpty()) {
-                            item { Text("مجلدات مخفية", style = MaterialTheme.typography.titleSmall) }
-                            items(hiddenFolders.toList(), key = { "hf_$it" }) { folder ->
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant
-                                ) {
-                                    Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                        Text(folder, fontWeight = FontWeight.Bold)
-                                        TextButton(onClick = { onToggleHideFolder(folder) }) { Text("إظهار") }
+                val context = androidx.compose.ui.platform.LocalContext.current
+                if (hasHiddenPin && !isHiddenUnlocked) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Lock,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(44.dp)
+                            )
+                            Text("الصوتيات المخفية محمية برقم سري", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            OutlinedTextField(
+                                value = unlockPinInput,
+                                onValueChange = { unlockPinInput = it.filter { c -> c.isDigit() }.take(8); unlockPinError = false },
+                                label = { Text("أدخل الرقم السري (PIN)") },
+                                singleLine = true,
+                                isError = unlockPinError,
+                                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            if (unlockPinError) {
+                                Text("الرقم السري غير صحيح", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelMedium)
+                            }
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = {
+                                        if (onVerifyHiddenPin(unlockPinInput)) {
+                                            isHiddenUnlocked = true
+                                            unlockPinInput = ""
+                                            unlockPinError = false
+                                        } else {
+                                            unlockPinError = true
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("فتح") }
+                                val activity = context as? androidx.fragment.app.FragmentActivity
+                                if (biometricEnabled && activity != null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            val executor = androidx.core.content.ContextCompat.getMainExecutor(activity)
+                                            val prompt = androidx.biometric.BiometricPrompt(
+                                                activity,
+                                                executor,
+                                                object : androidx.biometric.BiometricPrompt.AuthenticationCallback() {
+                                                    override fun onAuthenticationSucceeded(result: androidx.biometric.BiometricPrompt.AuthenticationResult) {
+                                                        isHiddenUnlocked = true
+                                                        unlockPinInput = ""
+                                                        unlockPinError = false
+                                                    }
+                                                }
+                                            )
+                                            val info = androidx.biometric.BiometricPrompt.PromptInfo.Builder()
+                                                .setTitle("فتح الصوتيات المخفية")
+                                                .setSubtitle("استخدم بصمة الإصبع للوصول")
+                                                .setNegativeButtonText("إلغاء")
+                                                .build()
+                                            prompt.authenticate(info)
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Fingerprint, null, modifier = Modifier.size(18.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text("البصمة")
                                     }
                                 }
                             }
                         }
-                        items(hiddenTracks, key = { it.id }) { item ->
-                            AudioTrackRow(
-                                item = item,
-                                isFav = item.id in favorites,
-                                isHidden = true,
-                                hideAlbumArt = hideAlbumArt,
-                                onPlay = { onPlayTrack(item, hiddenTracks) },
-                                onArtistClick = {},
-                                onAddToPlaylist = { trackForPlaylist = item },
-                                onToggleFavorite = { onToggleFavorite(item.id) },
-                                onToggleHidden = { onToggleHideTrack(item.id) }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    if (hasHiddenPin) "🔒 محمية برقم سري" else "🔓 بدون رقم سري",
+                                    style = MaterialTheme.typography.labelLarge
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (hasHiddenPin) {
+                                        TextButton(onClick = { isHiddenUnlocked = false }) { Text("قفل الآن") }
+                                        TextButton(onClick = { onSetHiddenPin(null) }) { Text("إلغاء القفل", color = MaterialTheme.colorScheme.error) }
+                                    } else {
+                                        TextButton(onClick = { newPinInput = ""; showSetPinDialog = true }) { Text("تعيين رقم سري") }
+                                    }
+                                }
+                            }
+                        }
+                        if (hiddenTracks.isEmpty() && hiddenFolders.isEmpty()) {
+                            EmptyStateCard(
+                                icon = Icons.Rounded.VisibilityOff,
+                                title = "لا توجد ملفات مخفية",
+                                subtitle = "اضغط على أيقونة العين بجانب أي أغنية لإخفائها عن القائمة الرئيسية."
                             )
+                        } else {
+                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 110.dp)) {
+                                if (hiddenFolders.isNotEmpty()) {
+                                    item { Text("مجلدات مخفية", style = MaterialTheme.typography.titleSmall) }
+                                    items(hiddenFolders.toList(), key = { "hf_$it" }) { folder ->
+                                        Surface(
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Row(modifier = Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                                Text(folder, fontWeight = FontWeight.Bold)
+                                                TextButton(onClick = { onToggleHideFolder(folder) }) { Text("إظهار") }
+                                            }
+                                        }
+                                    }
+                                }
+                                items(hiddenTracks, key = { it.id }) { item ->
+                                    AudioTrackRow(
+                                        item = item,
+                                        isFav = item.id in favorites,
+                                        isHidden = true,
+                                        hideAlbumArt = hideAlbumArt,
+                                        onPlay = { onPlayTrack(item, hiddenTracks) },
+                                        onArtistClick = {},
+                                        onAddToPlaylist = { trackForPlaylist = item },
+                                        onToggleFavorite = { onToggleFavorite(item.id) },
+                                        onToggleHidden = { onToggleHideTrack(item.id) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -580,6 +703,34 @@ fun AudioScreen(
                 }
             },
             confirmButton = { TextButton(onClick = { artistChooser = null }) { Text("إلغاء") } }
+        )
+    }
+
+    if (showSetPinDialog) {
+        AlertDialog(
+            onDismissRequest = { showSetPinDialog = false },
+            title = { Text("تأمين الصوتيات المخفية برقم سري") },
+            text = {
+                OutlinedTextField(
+                    value = newPinInput,
+                    onValueChange = { newPinInput = it.filter { c -> c.isDigit() }.take(8) },
+                    label = { Text("رقم سري (4 إلى 8 أرقام)") },
+                    singleLine = true,
+                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword)
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = newPinInput.length >= 4,
+                    onClick = {
+                        onSetHiddenPin(newPinInput)
+                        isHiddenUnlocked = true
+                        showSetPinDialog = false
+                    }
+                ) { Text("حفظ القفل") }
+            },
+            dismissButton = { TextButton(onClick = { showSetPinDialog = false }) { Text("إلغاء") } }
         )
     }
 }
