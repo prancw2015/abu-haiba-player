@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -134,9 +136,11 @@ fun AudioScreen(
     onAddRadio: (String, String, String) -> Unit,
     onDeleteRadio: (String) -> Unit,
     onAddPodcastFeed: (String) -> Unit,
-    onOpenPodcastFeed: (PodcastFeed) -> Unit
+    onOpenPodcastFeed: (PodcastFeed) -> Unit,
+    onOpenFolderManager: () -> Unit = {}
 ) {
     var tab by remember { mutableStateOf(AudioTab.TRACKS) }
+    var searchQuery by remember { mutableStateOf("") }
     var activeArtist by remember(selectedArtistFilter) { mutableStateOf(selectedArtistFilter) }
     var artistChooser by remember { mutableStateOf<List<String>?>(null) }
     var showCreatePlaylist by remember { mutableStateOf(false) }
@@ -179,6 +183,13 @@ fun AudioScreen(
                 IconButton(onClick = onOpenSoundPanel) {
                     Icon(Icons.Rounded.Equalizer, contentDescription = "لوحة الصوت", tint = MaterialTheme.colorScheme.primary)
                 }
+                IconButton(onClick = onOpenFolderManager) {
+                    Icon(
+                        Icons.Rounded.Folder,
+                        contentDescription = "إدارة المجلدات",
+                        tint = if (hiddenFolders.isNotEmpty()) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 IconButton(onClick = onToggleHideAlbumArt) {
                     Icon(
                         if (hideAlbumArt) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
@@ -210,6 +221,25 @@ fun AudioScreen(
             }
         }
 
+        if (tab == AudioTab.TRACKS || tab == AudioTab.FAVS) {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text("ابحث بالاسم، الفنان، الألبوم، أو المجلد...") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "مسح البحث")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
         if (activeArtist != null) {
             FilterChip(
                 selected = true,
@@ -222,15 +252,25 @@ fun AudioScreen(
         when (tab) {
             AudioTab.TRACKS, AudioTab.FAVS -> {
                 val baseList = if (tab == AudioTab.FAVS) visibleTracks.filter { it.id in favorites } else visibleTracks
-                val list = if (activeArtist != null) {
+                val artistFiltered = if (activeArtist != null) {
                     baseList.filter { tr -> ArtistUtils.splitArtists(tr.artist).any { it.equals(activeArtist, ignoreCase = true) } }
                 } else baseList
+                val q = searchQuery.trim()
+                val list = remember(artistFiltered, q) {
+                    if (q.isEmpty()) artistFiltered
+                    else artistFiltered.filter { tr ->
+                        tr.title.contains(q, ignoreCase = true) ||
+                            tr.artist.contains(q, ignoreCase = true) ||
+                            tr.album.contains(q, ignoreCase = true) ||
+                            tr.folderName.contains(q, ignoreCase = true)
+                    }
+                }
 
                 if (list.isEmpty()) {
                     EmptyStateCard(
-                        icon = Icons.Rounded.MusicNote,
-                        title = "لا توجد مقاطع صوتية",
-                        subtitle = "تأكد من منح إذن الوصول للصوتيات أو ألغِ فلتر الفنان الحالي."
+                        icon = if (q.isNotEmpty()) Icons.Rounded.Search else Icons.Rounded.MusicNote,
+                        title = if (q.isNotEmpty()) "لا توجد نتائج لـ «$q»" else "لا توجد مقاطع صوتية",
+                        subtitle = if (q.isNotEmpty()) "جرّب كلمة بحث أخرى أو امسح البحث." else "تأكد من منح إذن الوصول للصوتيات أو ألغِ فلتر الفنان الحالي."
                     )
                 } else {
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 110.dp)) {

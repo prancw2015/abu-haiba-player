@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.media.AudioManager
+import android.media.audiofx.LoudnessEnhancer
 import android.net.Uri
 import android.util.TypedValue
 import android.view.ViewGroup
@@ -19,6 +20,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -144,6 +147,8 @@ fun VideoPlayerScreen(
     var showCastDialog by remember { mutableStateOf(false) }
     var isLandscape by remember { mutableStateOf(false) }
     var videoNaturalRatio by remember { mutableFloatStateOf(0f) }
+    var audioBoostPercent by remember { mutableIntStateOf(100) }
+    var loudnessEnhancer by remember(request.key, request.uriString) { mutableStateOf<LoudnessEnhancer?>(null) }
 
     var brightness by remember {
         mutableFloatStateOf(
@@ -175,10 +180,41 @@ fun VideoPlayerScreen(
                 if (state == Player.STATE_READY) {
                     durationMs = exoPlayer.duration.coerceAtLeast(0L)
                     errorText = null
+                    val sessionId = exoPlayer.audioSessionId
+                    if (sessionId > 0 && loudnessEnhancer == null) {
+                        runCatching {
+                            loudnessEnhancer = LoudnessEnhancer(sessionId).apply {
+                                val gainMb = when (audioBoostPercent) {
+                                    150 -> 400
+                                    200 -> 900
+                                    else -> 0
+                                }
+                                setTargetGain(gainMb)
+                                enabled = gainMb > 0
+                            }
+                        }
+                    }
                 } else if (state == Player.STATE_ENDED) {
                     isPlaying = false
                     controlsVisible = true
                     positionMs = durationMs
+                }
+            }
+
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                if (audioSessionId > 0) {
+                    runCatching {
+                        loudnessEnhancer?.release()
+                        loudnessEnhancer = LoudnessEnhancer(audioSessionId).apply {
+                            val gainMb = when (audioBoostPercent) {
+                                150 -> 400
+                                200 -> 900
+                                else -> 0
+                            }
+                            setTargetGain(gainMb)
+                            enabled = gainMb > 0
+                        }
+                    }
                 }
             }
 
@@ -215,6 +251,8 @@ fun VideoPlayerScreen(
         onDispose {
             onSaveProgress(exoPlayer.currentPosition, exoPlayer.duration.coerceAtLeast(0L))
             exoPlayer.removeListener(listener)
+            runCatching { loudnessEnhancer?.release() }
+            loudnessEnhancer = null
             exoPlayer.release()
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
@@ -584,8 +622,10 @@ fun VideoPlayerScreen(
                             }
                         }
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             IconButton(onClick = { isLocked = true }) {
@@ -595,6 +635,38 @@ fun VideoPlayerScreen(
                                 Icon(Icons.Rounded.Speed, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("${speed}x", color = Color.White)
+                            }
+                            TextButton(onClick = {
+                                val next = when (audioBoostPercent) {
+                                    100 -> 150
+                                    150 -> 200
+                                    else -> 100
+                                }
+                                audioBoostPercent = next
+                                val gainMb = when (next) {
+                                    150 -> 400
+                                    200 -> 900
+                                    else -> 0
+                                }
+                                runCatching {
+                                    if (loudnessEnhancer == null && exoPlayer.audioSessionId > 0) {
+                                        loudnessEnhancer = LoudnessEnhancer(exoPlayer.audioSessionId)
+                                    }
+                                    loudnessEnhancer?.setTargetGain(gainMb)
+                                    loudnessEnhancer?.enabled = gainMb > 0
+                                }
+                            }) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.VolumeUp,
+                                    contentDescription = "تعزيز الصوت",
+                                    tint = if (audioBoostPercent > 100) CyanPrimary else Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    "تعزيز ${audioBoostPercent}%",
+                                    color = if (audioBoostPercent > 100) CyanPrimary else Color.White
+                                )
                             }
                             TextButton(onClick = {
                                 val next = AspectMode.entries[(AspectMode.entries.indexOf(aspectMode) + 1) % AspectMode.entries.size]

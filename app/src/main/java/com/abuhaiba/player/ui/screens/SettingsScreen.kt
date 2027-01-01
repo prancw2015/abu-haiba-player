@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -90,7 +91,8 @@ fun SettingsScreen(
     onBuildCatalogText: () -> String,
     onBackupAudioToTree: (Uri) -> Unit,
     onRestoreAudioFromTree: (Uri) -> Unit,
-    onClearWatchHistory: () -> Unit
+    onClearWatchHistory: () -> Unit,
+    onOpenFolderManager: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var ua by remember(settings.defaultUserAgent) { mutableStateOf(settings.defaultUserAgent) }
@@ -190,6 +192,25 @@ fun SettingsScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+
+        item {
+            SectionCard("المجلدات المعروضة (الصوتيات والفيديوهات)") {
+                Text(
+                    "اختر المجلدات التي تريد إظهارها أو إخفاءها في التطبيق (مثل تسجيلات المكالمات). الإخفاء لا يحذف الملفات من جهازك.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = onOpenFolderManager,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(Icons.Rounded.Folder, null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("إدارة المجلدات المعروضة")
                 }
             }
         }

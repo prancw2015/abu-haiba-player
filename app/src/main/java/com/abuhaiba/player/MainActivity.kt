@@ -175,6 +175,8 @@ private fun AbuHaibaPlayerRoot(
     var showFloatingWindow by rememberSaveable { mutableStateOf(false) }
     var showSoundPanel by rememberSaveable { mutableStateOf(false) }
     var selectedArtistFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var showFolderManager by rememberSaveable { mutableStateOf(false) }
+    var folderManagerInitialTab by rememberSaveable { mutableStateOf(0) }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val videos by viewModel.videos.collectAsStateWithLifecycle()
@@ -184,6 +186,7 @@ private fun AbuHaibaPlayerRoot(
     val audioFavs by viewModel.audioFavorites.collectAsStateWithLifecycle()
     val hiddenAudioIds by viewModel.hiddenAudioIds.collectAsStateWithLifecycle()
     val hiddenAudioFolders by viewModel.hiddenAudioFolders.collectAsStateWithLifecycle()
+    val hiddenVideoFolders by viewModel.hiddenVideoFolders.collectAsStateWithLifecycle()
     val trackBookmarks by viewModel.trackBookmarks.collectAsStateWithLifecycle()
     val trackLoops by viewModel.trackLoops.collectAsStateWithLifecycle()
     val exportProgress by viewModel.exportProgress.collectAsStateWithLifecycle()
@@ -272,6 +275,7 @@ private fun AbuHaibaPlayerRoot(
                     videos = videos,
                     resumeEntries = resumeEntries,
                     favorites = videoFavs,
+                    hiddenFolders = hiddenVideoFolders,
                     themeMode = settings.themeMode,
                     onToggleTheme = {
                         val next = when (settings.themeMode) {
@@ -285,7 +289,11 @@ private fun AbuHaibaPlayerRoot(
                     onPlayVideo = viewModel::playVideo,
                     onPlayResume = viewModel::playResumeEntry,
                     onPlayDirectUrl = { u, t, ua, ref -> viewModel.playDirectUrl(u, t, ua, ref) },
-                    onToggleFavorite = viewModel::toggleVideoFavorite
+                    onToggleFavorite = viewModel::toggleVideoFavorite,
+                    onOpenFolderManager = {
+                        folderManagerInitialTab = 1
+                        showFolderManager = true
+                    }
                 )
 
                 PlayerTab.AUDIO -> AudioScreen(
@@ -314,7 +322,11 @@ private fun AbuHaibaPlayerRoot(
                     onAddRadio = viewModel::addRadioStation,
                     onDeleteRadio = viewModel::deleteRadioStation,
                     onAddPodcastFeed = viewModel::addPodcastFeed,
-                    onOpenPodcastFeed = viewModel::openPodcastFeed
+                    onOpenPodcastFeed = viewModel::openPodcastFeed,
+                    onOpenFolderManager = {
+                        folderManagerInitialTab = 0
+                        showFolderManager = true
+                    }
                 )
 
                 PlayerTab.IPTV -> IptvScreen(
@@ -376,7 +388,11 @@ private fun AbuHaibaPlayerRoot(
                     onBuildCatalogText = viewModel::buildAudioCatalogText,
                     onBackupAudioToTree = viewModel::backupAudioToDriveTree,
                     onRestoreAudioFromTree = viewModel::restoreAudioFromDriveTree,
-                    onClearWatchHistory = viewModel::clearWatchHistory
+                    onClearWatchHistory = viewModel::clearWatchHistory,
+                    onOpenFolderManager = {
+                        folderManagerInitialTab = 0
+                        showFolderManager = true
+                    }
                 )
             }
         }
@@ -421,6 +437,7 @@ private fun AbuHaibaPlayerRoot(
             onApplyEq = viewModel::applyEqualizer,
             onSetSleepTimerMinutes = viewModel.audioPlayer::setSleepTimerMinutes,
             onSetSleepEndOfTrack = viewModel.audioPlayer::setSleepAtEndOfTrack,
+            onCycleAudioBoost = viewModel.audioPlayer::cycleAudioBoost,
             onPickLrc = viewModel::loadLyricsFromUri,
             onSaveBookmark = viewModel::saveBookmark,
             onDeleteBookmark = viewModel::deleteBookmark,
@@ -473,6 +490,20 @@ private fun AbuHaibaPlayerRoot(
             onSetReverb = { enabled, preset -> viewModel.audioPlayer.setReverb(enabled, preset) },
             onToggleSlowedReverb = viewModel.audioPlayer::toggleSlowedReverbPreset,
             onReattachVisualizer = viewModel.audioPlayer::reattachVisualizer
+        )
+    }
+
+    if (showFolderManager) {
+        com.abuhaiba.player.ui.components.FolderFilterDialog(
+            initialTab = folderManagerInitialTab,
+            audioTracks = audioTracks,
+            videos = videos,
+            hiddenAudioFolders = hiddenAudioFolders,
+            hiddenVideoFolders = hiddenVideoFolders,
+            onToggleAudioFolder = viewModel::toggleHiddenAudioFolder,
+            onToggleVideoFolder = viewModel::toggleHiddenVideoFolder,
+            onHideCallRecordings = viewModel::hideCallRecordingFolders,
+            onDismiss = { showFolderManager = false }
         )
     }
 }

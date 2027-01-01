@@ -1,0 +1,152 @@
+name: Android Release Build
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+
+      - name: Setup Android SDK packages
+        run: |
+          SDK_BIN="$(command -v sdkmanager || find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n1)"
+          yes | "$SDK_BIN" --licenses >/dev/null 2>&1 || true
+          "$SDK_BIN" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Decode signing keystore (if configured)
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            mkdir -p signing
+            echo "$KEYSTORE_BASE64" | base64 -d > signing/release.jks
+            cat <<EOF > signing/signing.properties
+          storeFile=signing/release.jks
+          storePassword=$KEYSTORE_PASSWORD
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PASSWORD
+          EOF
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Signing secrets not configured; building unsigned release APK only."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build release APK
+        run: gradle assembleRelease --no-daemon
+
+      - name: Collect APKs and SHA-256 checksums
+        run: |
+          mkdir -p dist
+          find app/build/outputs/apk/release -name "*.apk" -exec cp {} dist/ \;
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ] && ls dist/*unsigned*.apk >/dev/null 2>&1; then
+            echo "::error::Unsigned APK produced even though signing secrets are configured!"
+            exit 1
+          fi
+          cd dist
+          sha256sum *.apk > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-apks
+          path: dist/*
+
+      - name: Publish GitHub Release (on tag push & signed)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.signed == 'true'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*
+          generate_release_notes: true
+
+      - name: Update version.json on releases branch
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing.outputs.signed == 'true'
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VER="${TAG#v}"
+          VER_CODE="$(grep -oE 'versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | grep -oE '[0-9]+' || echo 0)"
+          PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          if [ -n "$PREV_TAG" ]; then
+            NOTES="$(git log "${PREV_TAG}..${TAG}" --pretty=format:'- %s' --no-merges | head -n 30)"
+          else
+            NOTES="$(git log -n 10 --pretty=format:'- %s' --no-merges)"
+          fi
+          export TAG VER VER_CODE NOTES REPO="$GITHUB_REPOSITORY" APP_TITLE="ABU HAIBA PLAYER"
+          python3 - <<'PY' > /tmp/version.json
+          import glob, hashlib, json, os
+          repo = os.environ["REPO"]
+          tag = os.environ["TAG"]
+          ver = os.environ["VER"]
+          ver_code = int(os.environ["VER_CODE"] or "0")
+          notes = os.environ.get("NOTES", "").strip() or "تحسينات عامة وإصلاحات للأخطاء."
+          app_title = os.environ["APP_TITLE"]
+          assets = []
+          for path in sorted(glob.glob("dist/*.apk")):
+              name = os.path.basename(path)
+              size = os.path.getsize(path)
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              dl = f"https://github.com/{repo}/releases/download/{tag}/{name}"
+              entry = {
+                  "name": name,
+                  "url": dl,
+                  "browser_download_url": dl,
+                  "size": size,
+                  "sha256": h.hexdigest(),
+              }
+              for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+                  if abi in name:
+                      entry["abi"] = abi
+                      break
+              assets.append(entry)
+          data = {
+              "versionName": ver,
+              "versionCode": ver_code,
+              "releaseTitle": f"{app_title} {tag}",
+              "releaseNotes": notes,
+              "htmlUrl": f"https://github.com/{repo}/releases/tag/{tag}",
+              "assets": assets,
+          }
+          print(json.dumps(data, ensure_ascii=False, indent=2))
+          PY
+          cat /tmp/version.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin releases
+          git worktree add /tmp/rel-wt origin/releases
+          cp /tmp/version.json /tmp/rel-wt/version.json
+          cd /tmp/rel-wt
+          git add version.json
+          git commit -m "chore(release): update version.json for ${TAG}" || echo "No changes to commit"
+          git push origin HEAD:releases
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -rf signing app/release.jks signing.properties

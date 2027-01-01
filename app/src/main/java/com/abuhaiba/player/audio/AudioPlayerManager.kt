@@ -61,6 +61,7 @@ data class AudioUiState(
     val lyrics: List<LrcLine> = emptyList(),
     val sleepTimerRemainingSec: Long = 0L,
     val sleepAtEndOfTrack: Boolean = false,
+    val audioBoostPercent: Int = 100,
     val equalizer: EqualizerState = EqualizerState()
 )
 
@@ -163,8 +164,15 @@ class AudioPlayerManager(
                 enabled = _state.value.reverbEnabled
             }
             loudnessEnhancer = LoudnessEnhancer(0).apply {
-                enabled = _state.value.equalizer.enabled && _state.value.equalizer.loudnessGainMb > 0
-                setTargetGain(_state.value.equalizer.loudnessGainMb)
+                val boostGain = when (_state.value.audioBoostPercent) {
+                    150 -> 400
+                    200 -> 900
+                    else -> 0
+                }
+                val eqGain = if (_state.value.equalizer.enabled) _state.value.equalizer.loudnessGainMb else 0
+                val totalGain = maxOf(boostGain, eqGain)
+                setTargetGain(totalGain)
+                enabled = totalGain > 0
             }
             applyEqualizer(_state.value.equalizer)
         }
@@ -321,6 +329,7 @@ class AudioPlayerManager(
 
     fun setSleepTimerMinutes(minutes: Int) {
         sleepJob?.cancel()
+        runCatching { controller?.volume = 1f }
         if (minutes <= 0) {
             _state.update { it.copy(sleepTimerRemainingSec = 0L, sleepAtEndOfTrack = false) }
             return
@@ -328,12 +337,18 @@ class AudioPlayerManager(
         _state.update { it.copy(sleepTimerRemainingSec = minutes * 60L, sleepAtEndOfTrack = false) }
         sleepJob = scope.launch {
             var remaining = minutes * 60L
+            val fadeStartSec = 10L
             while (remaining > 0L) {
                 delay(1000L)
                 remaining--
+                if (remaining in 1L..fadeStartSec) {
+                    val vol = (remaining.toFloat() / fadeStartSec.toFloat()).coerceIn(0.05f, 1f)
+                    runCatching { controller?.volume = vol }
+                }
                 _state.update { it.copy(sleepTimerRemainingSec = remaining) }
             }
             controller?.pause()
+            runCatching { controller?.volume = 1f }
             _state.update { it.copy(isPlaying = false, sleepTimerRemainingSec = 0L) }
             PlayerWidgetProvider.refreshAll(appContext)
         }
@@ -341,6 +356,7 @@ class AudioPlayerManager(
 
     fun setSleepAtEndOfTrack() {
         sleepJob?.cancel()
+        runCatching { controller?.volume = 1f }
         _state.update { it.copy(sleepTimerRemainingSec = 0L, sleepAtEndOfTrack = true) }
     }
 
@@ -393,6 +409,27 @@ class AudioPlayerManager(
         PlayerWidgetProvider.refreshAll(appContext)
     }
 
+    fun cycleAudioBoost() {
+        val next = when (_state.value.audioBoostPercent) {
+            100 -> 150
+            150 -> 200
+            else -> 100
+        }
+        val gainMb = when (next) {
+            150 -> 400
+            200 -> 900
+            else -> 0
+        }
+        _state.update { it.copy(audioBoostPercent = next) }
+        runCatching {
+            if (loudnessEnhancer == null) {
+                loudnessEnhancer = LoudnessEnhancer(0)
+            }
+            loudnessEnhancer?.setTargetGain(gainMb)
+            loudnessEnhancer?.enabled = gainMb > 0
+        }
+    }
+
     fun release() {
         tickerJob?.cancel()
         sleepJob?.cancel()
@@ -401,6 +438,7 @@ class AudioPlayerManager(
         runCatching { virtualizer?.release() }
         runCatching { presetReverb?.release() }
         runCatching { loudnessEnhancer?.release() }
+        loudnessEnhancer = null
         runCatching { audioVisualizer?.release() }
         controller?.release()
         controller = null
