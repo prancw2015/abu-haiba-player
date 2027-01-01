@@ -1,16 +1,16 @@
 {
-  "versionName": "1.8.0",
-  "versionCode": 13,
-  "releaseTitle": "ABU HAIBA PLAYER v1.8.0",
-  "releaseNotes": "- v1.8.0: Add PIN+Biometric lock for Hidden Audio & Hidden Video folders, 18 EQ presets, and responsive screen-fit refinements",
-  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.8.0",
+  "versionName": "1.8.1",
+  "versionCode": 14,
+  "releaseTitle": "ABU HAIBA PLAYER v1.8.1",
+  "releaseNotes": "- v1.8.1: individual video hiding with PIN & biometric vault",
+  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.8.1",
   "assets": [
     {
       "name": "app-release.apk",
-      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.8.0/app-release.apk",
-      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.8.0/app-release.apk",
-      "size": 16604230,
-      "sha256": "231bbd5505cb79c362bf41ef6f64068e8f5069940fee8433a1e8ecf8f7ddd4d0"
+      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.8.1/app-release.apk",
+      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.8.1/app-release.apk",
+      "size": 16620614,
+      "sha256": "b4f244812ed495cc4a8237736d79d1eaaafd24c5bdb28700a82509d2c613ebdd"
     }
   ]
 }
