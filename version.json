@@ -1,16 +1,16 @@
 {
-  "versionName": "1.7.0",
-  "versionCode": 12,
-  "releaseTitle": "ABU HAIBA PLAYER v1.7.0",
-  "releaseNotes": "- v1.7.0: Merge v1.6.0 updates with 16-band real FFT spectrum, Beat/BPM monitor, Sound Panel + 12 EQ presets, and Floating Playback Window",
-  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.7.0",
+  "versionName": "1.8.0",
+  "versionCode": 13,
+  "releaseTitle": "ABU HAIBA PLAYER v1.8.0",
+  "releaseNotes": "- v1.8.0: Add PIN+Biometric lock for Hidden Audio & Hidden Video folders, 18 EQ presets, and responsive screen-fit refinements",
+  "htmlUrl": "https://github.com/prancw2015/abu-haiba-player/releases/tag/v1.8.0",
   "assets": [
     {
       "name": "app-release.apk",
-      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.7.0/app-release.apk",
-      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.7.0/app-release.apk",
-      "size": 16587846,
-      "sha256": "82be805cda2996a6070041e81493a254ee5d918a22c07f377a40179050051916"
+      "url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.8.0/app-release.apk",
+      "browser_download_url": "https://github.com/prancw2015/abu-haiba-player/releases/download/v1.8.0/app-release.apk",
+      "size": 16604230,
+      "sha256": "231bbd5505cb79c362bf41ef6f64068e8f5069940fee8433a1e8ecf8f7ddd4d0"
     }
   ]
 }
