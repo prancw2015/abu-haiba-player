@@ -6,6 +6,10 @@ import coil.ImageLoaderFactory
 import coil.decode.VideoFrameDecoder
 import com.abuhaiba.player.audio.AudioPlayerManager
 import com.abuhaiba.player.data.PlayerRepository
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.analytics.FirebaseAnalytics
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 
 class AbuHaibaPlayerApp : Application(), ImageLoaderFactory {
 
@@ -16,6 +20,13 @@ class AbuHaibaPlayerApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        if (FirebaseOptions.fromResource(this) != null) {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                FirebaseApp.initializeApp(this)
+            }
+            FirebaseAnalytics.getInstance(this)
+            FirebaseCrashlytics.getInstance().isCrashlyticsCollectionEnabled = true
+        }
         repository = PlayerRepository(this)
         audioPlayer = AudioPlayerManager(
             context = this,
